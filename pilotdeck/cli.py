@@ -6,7 +6,37 @@ import argparse
 import sys
 
 
+def _write_crash_log() -> str | None:
+    """Écrit la trace d'une exception dans %APPDATA%\\PilotDeck\\error.log (app fenêtrée)."""
+    import datetime
+    import traceback
+    try:
+        from .config import config_dir
+        path = config_dir() / "error.log"
+        path.parent.mkdir(parents=True, exist_ok=True)
+        with open(path, "a", encoding="utf-8") as fh:
+            fh.write(f"\n=== {datetime.datetime.now().isoformat()} ===\n")
+            fh.write(traceback.format_exc())
+        return str(path)
+    except Exception:
+        return None
+
+
 def main(argv: list[str] | None = None) -> int:
+    try:
+        return _main(argv)
+    except SystemExit:
+        raise
+    except Exception:
+        import traceback
+        traceback.print_exc()
+        path = _write_crash_log()
+        if path:
+            print(f"[PilotDeck] erreur interceptée — détail dans {path}", file=sys.stderr)
+        return 1
+
+
+def _main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="pilotdeck",
                                      description="PilotDeck — head tracking webcam pour MSFS")
     parser.add_argument("--version", action="store_true", help="affiche la version")

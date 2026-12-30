@@ -192,6 +192,9 @@ class MainWindow(GradientRoot):
         foot.setSpacing(10)
         foot.addWidget(make_label("F9 recentrer   ·   F10 pause — actifs même dans MSFS",
                                   size=11, color=COLORS["FAINT"]))
+        self.lbl_error = make_label("", size=11, weight=600, color=COLORS["RED"])
+        self.lbl_error.setVisible(False)
+        foot.addWidget(self.lbl_error)
         foot.addStretch(1)
         self.btn_diag = QPushButton("Diagnostic")
         self.btn_diag.setObjectName("link")
@@ -325,6 +328,13 @@ class MainWindow(GradientRoot):
         self.lbl_stats.setText(
             f"Jitter {snap['jitter']:.2f}°  ·  Inférence {snap['inference_ms']:.1f} ms"
             f"  ·  {snap['fps_proc']:.0f} ips")
+
+        err = str(snap.get("error") or "")
+        if err:
+            self.lbl_error.setText("⚠ " + err[:140])
+            self.lbl_error.setVisible(True)
+        else:
+            self.lbl_error.setVisible(False)
 
         # aperçu caméra (~20 Hz)
         if self._tick_n % 2 == 0:
