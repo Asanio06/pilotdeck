@@ -5,8 +5,16 @@ TrackIR ni opentrack.
 
 ## Télécharger
 
-- `PilotDeck-v0.2.0-windows-x64.zip` — décompresser, lancer `PilotDeck.exe`.
-- `selftest.json` — rapport de l'auto-test exécuté sur la machine de build (CI).
+- **`PilotDeck-v0.2.0-windows-x64-portable.zip`** (224 Mo) — version portable avec Python
+  embarqué : décompresser, double-cliquer **`PilotDeck.bat`**. Rien à installer.
+  Diagnostic : `PilotDeck-tools.bat --self-test`.
+- `PilotDeck-v0.2.0-windows-x64.zip` — build PyInstaller (`PilotDeck.exe`), attaché par la CI
+  dès que le runner Windows l'a produit.
+- `selftest.json` — rapport de l'auto-test (exécutable gelé, CI).
+
+> Premier build : la file GitHub Actions était saturée au moment de la publication ;
+> la version portable (strictement le même code, Python 3.12 + wheels officielles win_amd64)
+> est donc fournie immédiatement, et l'exe la rejoint dès que le runner passe.
 
 ## Démarrage rapide
 

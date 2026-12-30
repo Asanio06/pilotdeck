@@ -34,13 +34,15 @@ jobs:
           Compress-Archive -Path dist\PilotDeck -DestinationPath "PilotDeck-$tag-windows-x64.zip"
           Get-FileHash "PilotDeck-$tag-windows-x64.zip" -Algorithm SHA256 |
             ForEach-Object { "$($_.Hash)  PilotDeck-$tag-windows-x64.zip" } | Set-Content SHA256SUMS.txt
-      - name: GitHub Release
+      - name: GitHub Release (création ou mise à jour)
         shell: bash
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          gh release create "${{ github.ref_name }}" \
-            "PilotDeck-${{ github.ref_name }}-windows-x64.zip" \
-            selftest.json SHA256SUMS.txt \
-            --title "PilotDeck ${{ github.ref_name }}" \
-            --notes-file docs/RELEASE_NOTES.md
+          TAG="${{ github.ref_name }}"
+          FILES="PilotDeck-$TAG-windows-x64.zip selftest.json SHA256SUMS.txt"
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" $FILES --clobber
+          else
+            gh release create "$TAG" $FILES --title "PilotDeck $TAG" --notes-file docs/RELEASE_NOTES.md
+          fi
