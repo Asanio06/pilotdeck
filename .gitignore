@@ -9,6 +9,8 @@ __pycache__/
 # Build
 build/
 dist/
+build-*/
+dist-*/
 *.spec.bak
 selftest.json
 

@@ -31,7 +31,9 @@ for pkg in ("mediapipe", "cv2"):
 
 hiddenimports += ["PySide6.QtCore", "PySide6.QtGui", "PySide6.QtWidgets"]
 
-excludes = ["matplotlib", "tkinter", "PIL", "sounddevice", "scipy", "IPython", "pytest", "pytest_asyncio"]
+# matplotlib est importe par mediapipe.tasks.python.vision.drawing_utils -> OBLIGATOIRE
+# matplotlib (et PIL, sa dependance) est importe par mediapipe.tasks.python.vision -> OBLIGATOIRE
+excludes = ["tkinter", "sounddevice", "scipy", "IPython", "pytest", "pytest_asyncio"]
 
 a = Analysis(
     [_abs("launcher.py")],
