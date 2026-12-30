@@ -1,0 +1,124 @@
+# Spécification — PilotDeck 0.2.0
+
+> Head tracking webcam pour Microsoft Flight Simulator 2020 / 2024.
+> Ce document fixe le périmètre de la version 0.2.0 (« première version utilisable »),
+> ses exigences vérifiables et la feuille de route au-delà.
+
+## 1. Contexte et objectif
+
+Un pilote de MSFS 2024 sans TrackIR veut regarder autour de lui en tournant la tête,
+avec sa webcam (Logitech Brio 4K). Les solutions existantes sont soit complexes
+(opentrack : courbes, réglages, deux logiciels), soit incomplètes (pas d'inversion par axe,
+pas de hotkeys joystick, pas de wizard, projets abandonnés), soit payantes.
+
+**Objectif** : une application Windows unique, jolie, simple (trois réglages + deux
+raccourcis), qui écrit la pose dans le protocole que MSFS lit nativement — sans opentrack,
+sans laisser de trace dans le registre à la fermeture.
+
+## 2. Périmètre
+
+### Dans la version 0.2.0
+- Capture webcam (Windows : DirectShow puis Media Foundation ; Linux : V4L2 pour les tests).
+- Estimation de pose 6DoF via MediaPipe Face Landmarker (local, CPU).
+- Filtrage One-Euro adaptatif par axe.
+- Mapping : sensibilité, zone morte, inversion par axe, gain de translation.
+- Neutralisation automatique au démarrage + recentrage manuel (F9).
+- Pause / reprise (F10) avec retour au neutre.
+- Sortie TrackIR/FreeTrack via `NPClient64.dll` d'opentrack (ISC) + shared memory.
+- Gestion propre du hook registre NPClient (sauvegarde, restauration).
+- Interface graphique sombre (PySide6) : cadran, lecture de pose, aperçu caméra,
+  réglages rapides, mode avancé, assistant 3 étapes, bouton Diagnostic.
+- Auto-test sans interface (`--self-test`).
+- Packaging Windows (PyInstaller onedir), CI GitHub Actions (Linux tests + Windows build + auto-test),
+  release automatique par tag.
+
+### Hors périmètre (roadmap, § 9)
+- Auto-pause via SimConnect (menus, hors cockpit), profils par avion.
+- Physique de tête (G, turbulence, roulement piste).
+- Téléphone comme capteur, eye tracking, autres jeux (la sortie TrackIR les couvre déjà).
+- Installeur signé, auto-update.
+
+## 3. Exigences fonctionnelles
+
+| ID | Exigence | Vérification |
+|---|---|---|
+| FR-01 | L'application capture la webcam à la résolution/fps configurés (défaut 1280×720@60, MJPG) | statut caméra UI + `--self-test` (Windows) |
+| FR-02 | Chaque image est horodatée et seule la dernière image est traitée (pas de file) | revue de `camera.py` / `camera.latest()` |
+| FR-03 | La pose est estimée en 6DoF (yaw, pitch, roll, x, y, z) par image | `test_landmarker_detects_sample_image`, `--self-test` |
+| FR-04 | La pose est exprimée dans la convention FreeTrack : yaw+ gauche, pitch+ haut, roll+ gauche, mm | `test_matrix_to_pose_signs`, `test_pose_to_freetrack_units_and_clamps` |
+| FR-05 | La pose est lissée par un One-Euro par axe ajusté par le curseur Fluidité (0–100) | `test_one_euro_*`, `test_smoothing_params_monotonic` |
+| FR-06 | Un neutre est capturé automatiquement (8 premières images) ou via F9 ; la sortie est relative au neutre | `test_pipeline_autoneutral_and_step`, `test_pipeline_recenter` |
+| FR-07 | Chaîne de mapping par axe : inversion → zone morte → gain → limite douce (tanh) | `test_mapping` |
+| FR-08 | Sensibilité (1.0–4.0×) règle yaw ; pitch = 0.8 × sensibilité ; gain translation 0.2–2.5× | `test_map_params_from_settings` |
+| FR-09 | En cas de perte de visage, la dernière pose est gelée (pas de saut) ; état uncertain ≤ 0,3 s puis lost | `test_fsm_lifecycle`, `test_pipeline_hold_on_loss_and_regain` |
+| FR-10 | À la reprise après perte, la sortie raccorde sans saut (offset décroissant ~0,3 s) | `test_pipeline_hold_on_loss_and_regain` |
+| FR-11 | La pause met la sortie à zéro ; la reprise recapture un neutre sans saut | `test_pipeline_pause_resume_no_jump` |
+| FR-12 | La pose finale est écrite dans `FT_SharedMem` au layout exact de 108 octets (offset et types) | `test_heap_layout_size_and_offsets` + `--self-test` Windows |
+| FR-13 | La pose écrite est relue correctement par `NPClient64.dll` (`NP_GetData`) | `--self-test` Windows (CI) |
+| FR-14 | Au démarrage, la clé `HKCU\Software\NaturalPoint\NATURALPOINT\NPClient Location\Path` est sauvegardée puis réécrite vers le dossier bridge | `--self-test` Windows (aller/retour) |
+| FR-15 | À la fermeture propre, la valeur précédente est restaurée (ou la valeur supprimée s'il n'y en avait pas) | `--self-test` Windows, `HookManager.restore()` |
+| FR-16 | Les raccourcis globaux F9 (recentrer) et F10 (pause) fonctionnent même quand MSFS a le focus | manuel Windows |
+| FR-17 | L'UI affiche : état du visage, bridge, caméra, pose courante (°/mm), jitter, temps d'inférence, ips | revue `main_window._tick` + captures `docs/screenshot.png` |
+| FR-18 | Au premier lancement, un assistant 3 étapes (caméra, éclairage, position) s'affiche et persiste `wizard_done` | revue `SetupWizard` + capture |
+| FR-19 | L'éclairage est évalué (luminance moyenne) avec conseils : trop sombre < 62, trop clair > 215 | revue `_update_light` |
+| FR-20 | Un auto-test sans interface vérifie modèle, pipeline, mapping, écriture FT, lecture NPClient, hook | `pytest` (`test_selftest_passes`) + CI Windows |
+| FR-21 | Le diagnostic est accessible depuis l'UI et copiable | revue `DiagnosticsDialog` |
+| FR-22 | Les réglages sont persistés en JSON (`%APPDATA%\PilotDeck\settings.json` ; `~/.config/pilotdeck` ailleurs) | `test_settings_roundtrip` |
+| FR-23 | Un fichier de réglages corrompu ou inconnu ne bloque pas le démarrage (retour aux défauts) | `test_settings_load_corrupt`, `test_settings_unknown_keys_ignored` |
+
+## 4. Exigences non fonctionnelles
+
+| ID | Cible | Mesure |
+|---|---|---|
+| NFR-01 | Latence de bout en bout < 45 ms à 60 ips (capture 16,7 + conversion ~2 + inférence ≤ 10 + filtre/mapping < 1 + écriture) | journal d'inférence UI, mesure manuelle |
+| NFR-02 | Jitter au repos < 0,1° RMS (avec défauts Fluidité 55 / zone morte 1,5°) | champ `jitter` de l'UI / banc |
+| NFR-03 | Réponse à un échelon : 90 % en < 120 ms (Fluidité 55) | `test_pipeline_autoneutral_and_step` + banc |
+| NFR-04 | Consommation CPU raisonnable sans GPU (inférence 5–25 ms/image sur CPU) | mesure `inference_ms` |
+| NFR-05 | Aucun fichier ni clé de registre résiduel après arrêt propre | `--self-test` + inspection registre |
+| NFR-06 | Aucune donnée ne quitte la machine | revue de code (pas de réseau) |
+| NFR-07 | Un seul écrivain de pose : PilotDeck ne cohabite pas avec opentrack/MotionDeck/TrackIR (message d'aide) | README, conseil UI |
+| NFR-08 | L'app démarre et affiche l'UI en < 2 s (hors chargement modèle ~0,5 s) | manuel |
+| NFR-09 | Un crash ou une fermeture brutale ne laisse pas MSFS sans pont de façon permanente (clé réécrite au lancement suivant) | logique `HookManager.install()` |
+| NFR-10 | L'archive Windows fait < 400 Mo (idéalement < 250 Mo) | artefact CI |
+
+## 5. Critères d'acceptation de la release 0.2.0
+
+1. Tous les tests `pytest` passent sur Linux (CI).
+2. Le build Windows passe sur `windows-latest` et `PilotDeck-tools.exe --self-test`
+   sort en code 0 (modèle détecté, pipeline OK, `FT_SharedMem` écrite, `NP_GetData` lue,
+   hook registre écrit/restauré).
+3. L'archive `PilotDeck-v0.2.0-windows-x64.zip` est attachée à la Release GitHub.
+4. Test manuel utilisateur (Asane, Brio 4K, MSFS 2024) : l'assistant se termine, la vue bouge
+   dans le bon sens (sinon inversion par axe disponible), F9 et F10 fonctionnent, la
+   fermeture de PilotDeck restaure le registre.
+
+## 6. Plan de test
+
+| Niveau | Quoi | Où |
+|---|---|---|
+| Unitaire | pose, filtres, FSM, mapping, config, struct FreeTrack | `tests/test_core.py`, `tests/test_protocol.py`, `tests/test_integration.py` |
+| Intégration Linux | MediaPipe sur l'image d'exemple (2 images successives) | `test_landmarker_detects_sample_image` |
+| Auto-test processus | pipeline synthétique (neutre, échelon, perte, pause, reprise) | `pilotdeck/selftest.py` — `--self-test` |
+| CI Windows | exe gelé + `FT_SharedMem` + `NPClient64.dll` + registre | `.github/workflows/ci.yml` |
+| Manuel | MSFS 2024, caméra réelle, hotkeys, ressenti de fluidité | checklist §5.4 |
+
+## 7. Risques et parades
+
+| Risque | Impact | Parade |
+|---|---|---|
+| Signes d'axes inversés dans MSFS (convention TrackIR) | vue à l'envers | 6 toggles d'inversion dans l'UI + défauts tirés de `fttypes.h` (« pitch positif = haut », etc.) |
+| `NPClient64.dll` incompatible avec une version future de MSFS | pas de mouvement | DLL ISC remplaçable (dossier `bridge/`), chemin documenté |
+| Webcam qui ne délivre pas 60 ips (auto-exposition) | latence | fallback résolution/fps, affichage des ips mesurés dans l'UI |
+| Conflit avec opentrack / MSFS-HeadTrack | jitter | un seul écrivain ; README + conseils |
+| PyInstaller + MediaPipe (dépendances natives) | build cassé | auto-test de l'exe gelé en CI à chaque build |
+| SmartScreen (exe non signé) | friction | README (« Informations complémentaires ») ; signature en roadmap |
+
+## 8. Feuille de route
+
+| Version | Contenu |
+|---|---|
+| **0.2.0** (cette release) | moteur webcam + mapping + UI + wizard + bridge NPClient propre + auto-test + CI/release |
+| 0.3.0 | auto-pause via SimConnect (menus / hors cockpit), profils par avion (titre SimConnect), hotkeys rebindables + boutons joystick |
+| 0.4.0 | module physique (G, turbulence, roulement, touché), presets par type d'appareil |
+| 0.5.0 | téléphone comme capteur (Wi-Fi/USB), sortie UDP (opentrack/MotionDeck), import/export profils |
+| 1.0.0 | eye tracking optionnel, installeur signé, auto-update, autres jeux compatibles TrackIR |

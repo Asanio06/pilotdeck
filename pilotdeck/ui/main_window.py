@@ -1,0 +1,672 @@
+"""Fenêtre principale, assistant de premier lancement, diagnostic, point d'entrée GUI."""
+
+from __future__ import annotations
+
+import contextlib
+import io
+import sys
+from functools import partial
+
+from PySide6.QtCore import QRectF, Qt, QTimer, Signal
+from PySide6.QtGui import QColor, QFont, QIcon, QPainter
+from PySide6.QtWidgets import (QApplication, QComboBox, QDialog, QFrame, QGridLayout,
+                               QHBoxLayout, QLabel, QPlainTextEdit, QProgressBar,
+                               QPushButton, QStackedWidget, QVBoxLayout, QWidget)
+
+from .. import __version__
+from ..config import Settings
+from ..resources import bridge_source_dir, icon_path, model_path
+from .theme import COLORS, build_qss
+from .widgets import (CameraPreview, Card, GradientRoot, HeadDial, LogoMark, SliderRow,
+                      StatusChip, ToggleCell, make_font, make_label)
+
+
+# --------------------------------------------------------------------------- main
+class MainWindow(GradientRoot):
+    def __init__(self, engine, settings: Settings):
+        super().__init__()
+        self.engine = engine
+        self.settings = settings
+        self.setWindowTitle("PilotDeck — head tracking pour MSFS")
+        self.resize(1180, 820)
+        self.setMinimumSize(1100, 780)
+        self._wizard: SetupWizard | None = None
+        self._tick_n = 0
+
+        self._save_timer = QTimer(self)
+        self._save_timer.setSingleShot(True)
+        self._save_timer.setInterval(350)
+        self._save_timer.timeout.connect(self._save_settings)
+
+        self._build_ui()
+
+        self._timer = QTimer(self)
+        self._timer.setInterval(40)
+        self._timer.timeout.connect(self._tick)
+        self._timer.start()
+
+    # ------------------------------------------------------------------ layout
+    def _build_ui(self) -> None:
+        root = QVBoxLayout(self)
+        root.setContentsMargins(26, 18, 26, 12)
+        root.setSpacing(14)
+
+        # ---- en-tête
+        head = QHBoxLayout()
+        head.setSpacing(12)
+        head.addWidget(LogoMark(44))
+        title_col = QVBoxLayout()
+        title_col.setSpacing(0)
+        title_col.addWidget(make_label("PILOTDECK", size=20, weight=700, spacing=3.2))
+        title_col.addWidget(make_label("HEAD TRACKING POUR MSFS 2020 / 2024", size=10,
+                                       weight=600, color=COLORS["FAINT"], spacing=1.6))
+        head.addLayout(title_col)
+        head.addStretch(1)
+        self.chip_bridge = StatusChip("TrackIR : …", COLORS["AMBER"])
+        self.chip_cam = StatusChip("Caméra : …", COLORS["AMBER"])
+        head.addWidget(self.chip_bridge)
+        head.addWidget(self.chip_cam)
+        root.addLayout(head)
+
+        # ---- corps
+        body = QHBoxLayout()
+        body.setSpacing(16)
+        left = QVBoxLayout()
+        left.setSpacing(16)
+        right = QVBoxLayout()
+        right.setSpacing(16)
+        body.addLayout(left, 56)
+        body.addLayout(right, 44)
+        root.addLayout(body, 1)
+
+        # ================= colonne gauche : pose + caméra
+        pose_card = Card("Pose")
+        self.chip_state = StatusChip("Démarrage…", COLORS["MUTED"])
+        pose_card.add_header_widget(self.chip_state)
+
+        pose_row = QHBoxLayout()
+        pose_row.setSpacing(14)
+        self.dial = HeadDial()
+        self.dial.setFixedSize(252, 252)
+        pose_row.addWidget(self.dial)
+
+        nums = QVBoxLayout()
+        nums.setSpacing(10)
+        big_row = QHBoxLayout()
+        big_row.setSpacing(22)
+        self.v_yaw, box = self._big_block("YAW")
+        big_row.addWidget(box)
+        self.v_pitch, box = self._big_block("PITCH")
+        big_row.addWidget(box)
+        self.v_roll, box = self._big_block("ROLL")
+        big_row.addWidget(box)
+        big_row.addStretch(1)
+        nums.addLayout(big_row)
+        small_row = QHBoxLayout()
+        small_row.setSpacing(18)
+        self.v_x, box = self._small_block("X")
+        small_row.addWidget(box)
+        self.v_y, box = self._small_block("Y")
+        small_row.addWidget(box)
+        self.v_z, box = self._small_block("Z")
+        small_row.addWidget(box)
+        small_row.addStretch(1)
+        nums.addLayout(small_row)
+        nums.addStretch(1)
+        self.lbl_stats = make_label("Jitter —  ·  Inférence —  ·  — ips", size=11,
+                                    color=COLORS["FAINT"], mono=True)
+        nums.addWidget(self.lbl_stats)
+        pose_row.addLayout(nums, 1)
+        pose_card.add_layout(pose_row)
+        left.addWidget(pose_card)
+
+        cam_card = Card("Caméra")
+        self.lbl_cam_info = make_label("—", size=11, color=COLORS["FAINT"], mono=True)
+        cam_card.add_header_widget(self.lbl_cam_info)
+        self.preview = CameraPreview()
+        self.preview.setMinimumHeight(190)
+        cam_card.add(self.preview, 1)
+        left.addWidget(cam_card, 1)
+
+        # ================= colonne droite : réglages
+        quick = Card("Réglages rapides")
+        s = self.settings
+        self.sl_sens = SliderRow("Sensibilité", 1.0, 4.0, s.sensitivity, 0.1,
+                                 fmt="{:.1f}×", hint="Amplitude du regard (lacet, tangage)")
+        self.sl_fluid = SliderRow("Fluidité", 0, 100, s.smoothing, 1,
+                                  fmt="{:.0f} %", hint="Lissage du mouvement — plus haut, plus calme")
+        self.sl_dead = SliderRow("Zone morte", 0, 8, s.deadzone_deg, 0.1,
+                                 fmt="{:.1f}°", hint="Ignore les micro-mouvements autour du centre")
+        quick.add(self.sl_sens)
+        quick.add(self.sl_fluid)
+        quick.add(self.sl_dead)
+
+        btns = QHBoxLayout()
+        btns.setSpacing(10)
+        self.btn_recenter = QPushButton("⟲  Recentrer  (F9)")
+        self.btn_recenter.setObjectName("primary")
+        self.btn_recenter.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.btn_pause = QPushButton("⏸  Pause  (F10)")
+        self.btn_pause.setObjectName("ghost")
+        self.btn_pause.setCursor(Qt.CursorShape.PointingHandCursor)
+        btns.addWidget(self.btn_recenter, 1)
+        btns.addWidget(self.btn_pause, 1)
+        quick.add_layout(btns)
+        right.addWidget(quick)
+
+        adv = Card("Avancé")
+        grid = QGridLayout()
+        grid.setHorizontalSpacing(16)
+        grid.setVerticalSpacing(10)
+        keys = [("yaw", "Inverser lacet"), ("pitch", "Inverser tangage"),
+                ("roll", "Inverser roulis"), ("x", "Inverser X"),
+                ("y", "Inverser Y"), ("z", "Inverser Z")]
+        self.toggles: dict[str, ToggleCell] = {}
+        for i, (key, label) in enumerate(keys):
+            cell = ToggleCell(label, bool(getattr(s, f"invert_{key}")))
+            self.toggles[key] = cell
+            grid.addWidget(cell, i // 3, i % 3)
+            cell.toggled.connect(partial(self._on_invert, key))
+        adv.add_layout(grid)
+        for col in range(3):
+            grid.setColumnStretch(col, 1)
+        self.sl_trans = SliderRow("Gain translation", 0.2, 2.5, s.trans_gain, 0.1,
+                                  fmt="{:.1f}×", hint="Avant/arrière, gauche/droite, haut/bas")
+        adv.add(self.sl_trans)
+        right.addWidget(adv)
+
+        tips = Card("Conseils")
+        for line in (
+            "Lancez PilotDeck, puis MSFS. Dans MSFS : Settings → Controls → binder "
+            "EYE/HEAD TRACKING TOGGLE.",
+            "Le pont TrackIR est retiré proprement à la fermeture de PilotDeck.",
+            "Après un changement de caméra ou de version, redémarrez MSFS.",
+        ):
+            lbl = make_label("•  " + line, size=12, color=COLORS["MUTED"])
+            lbl.setWordWrap(True)
+            tips.add(lbl)
+        right.addWidget(tips, 1)
+
+        # ---- pied
+        foot = QHBoxLayout()
+        foot.setSpacing(10)
+        foot.addWidget(make_label("F9 recentrer   ·   F10 pause — actifs même dans MSFS",
+                                  size=11, color=COLORS["FAINT"]))
+        foot.addStretch(1)
+        self.btn_diag = QPushButton("Diagnostic")
+        self.btn_diag.setObjectName("link")
+        self.btn_diag.setCursor(Qt.CursorShape.PointingHandCursor)
+        foot.addWidget(self.btn_diag)
+        foot.addWidget(make_label(f"v{__version__}", size=11, color=COLORS["FAINT"], mono=True))
+        root.addLayout(foot)
+
+        # ---- signaux
+        self.sl_sens.valueChanged.connect(self._on_sens)
+        self.sl_fluid.valueChanged.connect(self._on_fluid)
+        self.sl_dead.valueChanged.connect(self._on_dead)
+        self.sl_trans.valueChanged.connect(self._on_trans)
+        self.btn_recenter.clicked.connect(self.engine.request_recenter)
+        self.btn_pause.clicked.connect(self.engine.request_toggle_pause)
+        self.btn_diag.clicked.connect(self._open_diag)
+
+    # ---------------------------------------------------------------- helpers
+    def _big_block(self, name: str):
+        box = QWidget()
+        v = QVBoxLayout(box)
+        v.setContentsMargins(0, 0, 0, 0)
+        v.setSpacing(0)
+        v.addWidget(make_label(name, size=11, weight=600, color=COLORS["MUTED"], spacing=1.6))
+        val = make_label("+0.0°", size=27, weight=700, mono=True)
+        v.addWidget(val)
+        return val, box
+
+    def _small_block(self, name: str):
+        box = QWidget()
+        v = QVBoxLayout(box)
+        v.setContentsMargins(0, 0, 0, 0)
+        v.setSpacing(0)
+        v.addWidget(make_label(name, size=11, weight=600, color=COLORS["MUTED"], spacing=1.6))
+        val = make_label("+0 mm", size=15, weight=600, mono=True)
+        v.addWidget(val)
+        return val, box
+
+    # ----------------------------------------------------------------- signaux
+    def _schedule_save(self) -> None:
+        self._save_timer.start()
+
+    def _save_settings(self) -> None:
+        try:
+            self.settings.save()
+        except OSError:
+            pass
+
+    def _on_sens(self, value: float) -> None:
+        self.settings.sensitivity = float(value)
+        self.engine.pipeline.update_settings(self.settings)
+        self._schedule_save()
+
+    def _on_fluid(self, value: float) -> None:
+        self.settings.smoothing = float(value)
+        self.engine.pipeline.update_settings(self.settings)
+        self._schedule_save()
+
+    def _on_dead(self, value: float) -> None:
+        self.settings.deadzone_deg = float(value)
+        self._schedule_save()
+
+    def _on_trans(self, value: float) -> None:
+        self.settings.trans_gain = float(value)
+        self._schedule_save()
+
+    def _on_invert(self, key: str, checked: bool) -> None:
+        setattr(self.settings, f"invert_{key}", bool(checked))
+        self._schedule_save()
+
+    def on_hotkey(self, action: str) -> None:
+        if action == "recenter":
+            self.engine.request_recenter()
+        elif action == "pause":
+            self.engine.request_toggle_pause()
+
+    # -------------------------------------------------------------------- tick
+    def _tick(self) -> None:
+        self._tick_n += 1
+        snap = self.engine.snapshot()
+        yaw, pitch, roll, x, y, z = snap["out"]
+
+        self.v_yaw.setText(f"{yaw:+.1f}°")
+        self.v_pitch.setText(f"{pitch:+.1f}°")
+        self.v_roll.setText(f"{roll:+.1f}°")
+        self.v_x.setText(f"{x:+.0f} mm")
+        self.v_y.setText(f"{y:+.0f} mm")
+        self.v_z.setText(f"{z:+.0f} mm")
+
+        st = snap["state"]
+        tracking = st == "tracking"
+        self.dial.set_pose(yaw, pitch, roll, tracking)
+
+        if st == "tracking":
+            self.chip_state.set_state("Visage détecté", COLORS["GREEN"])
+        elif st == "uncertain":
+            self.chip_state.set_state("Signal faible", COLORS["AMBER"])
+        elif st == "lost":
+            self.chip_state.set_state("Visage perdu", COLORS["AMBER"])
+        elif st == "paused":
+            self.chip_state.set_state("En pause", COLORS["AMBER"])
+        elif st == "error":
+            self.chip_state.set_state("Erreur", COLORS["RED"])
+        else:
+            self.chip_state.set_state("Démarrage…", COLORS["MUTED"])
+
+        # pause bouton
+        paused = bool(snap["paused"]) or st == "paused"
+        self.btn_pause.blockSignals(True)
+        self.btn_pause.setChecked(paused)
+        self.btn_pause.blockSignals(False)
+        self.btn_pause.setText("▶  Reprendre  (F10)" if paused else "⏸  Pause  (F10)")
+
+        # bridge + caméra
+        if snap["bridge_ok"]:
+            self.chip_bridge.set_state("TrackIR : actif", COLORS["GREEN"])
+        else:
+            self.chip_bridge.set_state("TrackIR : inactif", COLORS["AMBER"])
+
+        cam = self.engine.camera.status()
+        if cam.get("opened"):
+            self.chip_cam.set_state(
+                f"Caméra {cam['width']}×{cam['height']} · {cam['fps_measured']:.0f} ips",
+                COLORS["GREEN"])
+            self.lbl_cam_info.setText(
+                f"{cam['width']}×{cam['height']} · {cam['backend']}")
+        else:
+            self.chip_cam.set_state("Caméra : absente", COLORS["RED"])
+            self.lbl_cam_info.setText(cam.get("error") or "—")
+
+        self.lbl_stats.setText(
+            f"Jitter {snap['jitter']:.2f}°  ·  Inférence {snap['inference_ms']:.1f} ms"
+            f"  ·  {snap['fps_proc']:.0f} ips")
+
+        # aperçu caméra (~20 Hz)
+        if self._tick_n % 2 == 0:
+            frame = self.engine.camera.latest()
+            if frame is not None:
+                try:
+                    import cv2
+                    h, w = frame.image.shape[:2]
+                    small = cv2.resize(frame.image, (480, max(1, int(480 * h / w))),
+                                       interpolation=cv2.INTER_AREA)
+                    self.preview.set_frame_bgr(small)
+                except Exception:
+                    pass
+
+    # ------------------------------------------------------------ wizard / diag
+    def show_wizard(self) -> None:
+        if self._wizard is None:
+            self._wizard = SetupWizard(self, self)
+            self._wizard.finished.connect(self._wizard_done)
+        self._wizard.setGeometry(self.rect())
+        self._wizard.show()
+        self._wizard.raise_()
+
+    def _wizard_done(self) -> None:
+        if self._wizard is not None:
+            self._wizard.hide()
+            self._wizard.deleteLater()
+            self._wizard = None
+        self._schedule_save()
+
+    def resizeEvent(self, event):  # noqa: N802
+        super().resizeEvent(event)
+        if self._wizard is not None:
+            self._wizard.setGeometry(self.rect())
+
+    def _open_diag(self) -> None:
+        DiagnosticsDialog(self).exec()
+
+    def closeEvent(self, event):  # noqa: N802
+        self._save_settings()
+        super().closeEvent(event)
+
+
+# ------------------------------------------------------------------------- wizard
+class SetupWizard(QWidget):
+    finished = Signal()
+
+    def __init__(self, parent: QWidget, main: MainWindow):
+        super().__init__(parent)
+        self.main = main
+        self.engine = main.engine
+        self.settings = main.settings
+        self.setGeometry(parent.rect())
+
+        outer = QVBoxLayout(self)
+        outer.setContentsMargins(0, 0, 0, 0)
+        outer.addStretch(1)
+        line = QHBoxLayout()
+        line.addStretch(1)
+        self.card = QFrame()
+        self.card.setObjectName("card")
+        self.card.setFixedSize(800, 570)
+        line.addWidget(self.card)
+        line.addStretch(1)
+        outer.addLayout(line)
+        outer.addStretch(1)
+
+        v = QVBoxLayout(self.card)
+        v.setContentsMargins(36, 26, 36, 26)
+        v.setSpacing(12)
+
+        top = QHBoxLayout()
+        self.lbl_step = make_label("ÉTAPE 1 / 3", size=11, weight=700,
+                                   color=COLORS["ACCENT"], spacing=2.0)
+        top.addWidget(self.lbl_step)
+        top.addStretch(1)
+        self.btn_skip = QPushButton("Passer")
+        self.btn_skip.setObjectName("link")
+        self.btn_skip.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.btn_skip.clicked.connect(self._skip)
+        top.addWidget(self.btn_skip)
+        v.addLayout(top)
+
+        self.stack = QStackedWidget()
+        v.addWidget(self.stack, 1)
+        self._build_pages()
+
+        nav = QHBoxLayout()
+        self.btn_back = QPushButton("←  Retour")
+        self.btn_back.setObjectName("ghost")
+        self.btn_back.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.btn_back.clicked.connect(self._back)
+        nav.addWidget(self.btn_back)
+        nav.addStretch(1)
+        self.btn_next = QPushButton("Continuer  →")
+        self.btn_next.setObjectName("primary")
+        self.btn_next.setMinimumWidth(210)
+        self.btn_next.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.btn_next.clicked.connect(self._next)
+        nav.addWidget(self.btn_next)
+        v.addLayout(nav)
+
+        self._light_timer = QTimer(self)
+        self._light_timer.setInterval(160)
+        self._light_timer.timeout.connect(self._update_light)
+        self._light_timer.start()
+        self._update_nav()
+
+    # ------------------------------------------------------------------- pages
+    def _build_pages(self) -> None:
+        # --- page 0 : caméra
+        p0 = QWidget()
+        v0 = QVBoxLayout(p0)
+        v0.setContentsMargins(0, 6, 0, 0)
+        v0.setSpacing(10)
+        v0.addWidget(make_label("Bienvenue à bord", size=26, weight=700))
+        sub0 = make_label("Trois étapes, trente secondes : votre caméra, votre lumière, "
+                          "votre position de vol.", size=13, color=COLORS["MUTED"])
+        sub0.setWordWrap(True)
+        v0.addWidget(sub0)
+        v0.addSpacing(8)
+        v0.addWidget(make_label("CAMÉRA", size=11, weight=700, color=COLORS["FAINT"], spacing=1.8))
+        self.combo_cam = QComboBox()
+        for i in range(4):
+            self.combo_cam.addItem(f"Caméra {i}", i)
+        self.combo_cam.setCurrentIndex(max(0, min(3, int(self.settings.camera_index))))
+        v0.addWidget(self.combo_cam)
+        hint0 = make_label(
+            "Brio 4K : 1280×720 @ 60 ips est le meilleur compromis (1080p @ 30 ips = plus de latence). "
+            "Fermez Discord/Zoom/OBS qui utilisent déjà la caméra.", size=12, color=COLORS["FAINT"])
+        hint0.setWordWrap(True)
+        v0.addWidget(hint0)
+        self.cam_preview = CameraPreview()
+        self.cam_preview.setMinimumHeight(200)
+        v0.addWidget(self.cam_preview, 1)
+        self.stack.addWidget(p0)
+
+        # --- page 1 : lumière
+        p1 = QWidget()
+        v1 = QVBoxLayout(p1)
+        v1.setContentsMargins(0, 6, 0, 0)
+        v1.setSpacing(10)
+        v1.addWidget(make_label("Vérifiez votre éclairage", size=26, weight=700))
+        v1.addWidget(make_label("Une lumière de face (lampe, écran) et pas de fenêtre derrière vous.",
+                                size=13, color=COLORS["MUTED"]))
+        self.light_preview = CameraPreview()
+        self.light_preview.setMinimumHeight(250)
+        v1.addWidget(self.light_preview, 1)
+        self.light_bar = QProgressBar()
+        self.light_bar.setRange(0, 255)
+        self.light_bar.setTextVisible(False)
+        self.light_bar.setFixedHeight(12)
+        v1.addWidget(self.light_bar)
+        self.light_lbl = make_label("Analyse de l'image…", size=13, weight=600,
+                                    color=COLORS["MUTED"])
+        v1.addWidget(self.light_lbl)
+        self.stack.addWidget(p1)
+
+        # --- page 2 : position
+        p2 = QWidget()
+        v2 = QVBoxLayout(p2)
+        v2.setContentsMargins(0, 6, 0, 0)
+        v2.setSpacing(10)
+        v2.addWidget(make_label("Prenez votre position de vol", size=26, weight=700))
+        txt2 = make_label(
+            "Asseyez-vous comme dans le cockpit : dossier droit, épaules relâchées, "
+            "regard au centre de l'écran. Cette position devient le point zéro du suivi.",
+            size=13, color=COLORS["MUTED"])
+        txt2.setWordWrap(True)
+        v2.addWidget(txt2)
+        v2.addSpacing(14)
+        for line in (
+            "Levez la tête → vous regardez au-dessus du tableau de bord.",
+            "Tournez la tête à gauche → la vue pivote à gauche.",
+            "Penchez-vous → vous vous déplacez dans le cockpit (X/Y/Z).",
+        ):
+            lbl = make_label("•  " + line, size=13, color=COLORS["TEXT"])
+            lbl.setWordWrap(True)
+            v2.addWidget(lbl)
+        v2.addStretch(1)
+        self.stack.addWidget(p2)
+
+    # -------------------------------------------------------------------- nav
+    def _update_nav(self) -> None:
+        idx = self.stack.currentIndex()
+        self.lbl_step.setText(f"ÉTAPE {idx + 1} / 3")
+        self.btn_back.setVisible(idx > 0)
+        self.btn_next.setText("Calibrer et terminer" if idx == 2 else "Continuer  →")
+
+    def _next(self) -> None:
+        idx = self.stack.currentIndex()
+        if idx == 0:
+            cam_index = int(self.combo_cam.currentData() or 0)
+            if cam_index != int(self.settings.camera_index):
+                self.settings.camera_index = cam_index
+                self.engine.switch_camera(cam_index)
+            self.stack.setCurrentIndex(1)
+        elif idx == 1:
+            self.stack.setCurrentIndex(2)
+        else:
+            self._finish(calibrate=True)
+
+    def _back(self) -> None:
+        idx = self.stack.currentIndex()
+        if idx > 0:
+            self.stack.setCurrentIndex(idx - 1)
+
+    def _skip(self) -> None:
+        self._finish(calibrate=False)
+
+    def _finish(self, calibrate: bool) -> None:
+        self.settings.wizard_done = True
+        try:
+            self.settings.save()
+        except OSError:
+            pass
+        if calibrate:
+            self.engine.request_recenter()
+        self.finished.emit()
+
+    # ----------------------------------------------------------------- lumière
+    def _update_light(self) -> None:
+        idx = self.stack.currentIndex()
+        if idx not in (0, 1):
+            return
+        frame = self.engine.camera.latest()
+        if idx == 0:
+            if frame is not None:
+                try:
+                    import cv2
+                    h, w = frame.image.shape[:2]
+                    self.cam_preview.set_frame_bgr(cv2.resize(
+                        frame.image, (420, max(1, int(420 * h / w))),
+                        interpolation=cv2.INTER_AREA))
+                except Exception:
+                    pass
+            return
+        if frame is None:
+            self.light_lbl.setText("En attente de la caméra…")
+            self.light_lbl.setStyleSheet(f"color: {COLORS['AMBER']};")
+            return
+        try:
+            import cv2
+            h, w = frame.image.shape[:2]
+            small = cv2.resize(frame.image, (420, max(1, int(420 * h / w))),
+                               interpolation=cv2.INTER_AREA)
+            self.light_preview.set_frame_bgr(small)
+            gray = cv2.cvtColor(small, cv2.COLOR_BGR2GRAY)
+            mean = float(gray.mean())
+        except Exception:
+            return
+        self.light_bar.setValue(int(mean))
+        if mean < 62:
+            self.light_lbl.setText("Trop sombre — ajoutez une lumière de face")
+            self.light_lbl.setStyleSheet(f"color: {COLORS['AMBER']};")
+        elif mean > 215:
+            self.light_lbl.setText("Trop clair / contre-jour — baissez la lumière ou tournez-vous")
+            self.light_lbl.setStyleSheet(f"color: {COLORS['AMBER']};")
+        else:
+            self.light_lbl.setText("Éclairage : bon ✓")
+            self.light_lbl.setStyleSheet(f"color: {COLORS['GREEN']};")
+
+    # ------------------------------------------------------------------ paint
+    def paintEvent(self, event):  # noqa: N802
+        p = QPainter(self)
+        p.fillRect(self.rect(), QColor(3, 7, 14, 214))
+
+
+# -------------------------------------------------------------------- diagnostic
+class DiagnosticsDialog(QDialog):
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self.setWindowTitle("Diagnostic PilotDeck")
+        self.resize(760, 600)
+        v = QVBoxLayout(self)
+        v.setContentsMargins(20, 18, 20, 16)
+        v.setSpacing(10)
+        v.addWidget(make_label("Diagnostic", size=20, weight=700))
+        v.addWidget(make_label("Auto-test : modèle, pipeline, mémoire partagée et pont NPClient.",
+                               size=12, color=COLORS["MUTED"]))
+        self.edit = QPlainTextEdit()
+        self.edit.setReadOnly(True)
+        v.addWidget(self.edit, 1)
+        row = QHBoxLayout()
+        self.btn_copy = QPushButton("Copier")
+        self.btn_copy.setObjectName("ghost")
+        self.btn_copy.clicked.connect(self._copy)
+        self.btn_close = QPushButton("Fermer")
+        self.btn_close.setObjectName("primary")
+        self.btn_close.clicked.connect(self.accept)
+        row.addStretch(1)
+        row.addWidget(self.btn_copy)
+        row.addWidget(self.btn_close)
+        v.addLayout(row)
+        QTimer.singleShot(120, self._run)
+
+    def _run(self) -> None:
+        self.edit.setPlainText("Auto-test en cours…")
+        buf = io.StringIO()
+        try:
+            from ..selftest import run_selftest
+            with contextlib.redirect_stdout(buf):
+                rc = run_selftest()
+            text = buf.getvalue() + f"\nCode retour : {rc}"
+        except Exception as exc:  # pragma: no cover
+            text = f"Erreur pendant l'auto-test : {exc!r}"
+        self.edit.setPlainText(text)
+
+    def _copy(self) -> None:
+        QApplication.clipboard().setText(self.edit.toPlainText())
+
+
+# -------------------------------------------------------------------- entrypoint
+def run_app() -> int:
+    settings = Settings.load()
+    app = QApplication.instance() or QApplication(sys.argv)
+    app.setStyle("Fusion")
+    app.setStyleSheet(build_qss())
+    app.setApplicationName("PilotDeck")
+    if icon_path().exists():
+        app.setWindowIcon(QIcon(str(icon_path())))
+
+    from ..app import Engine
+    from ..hotkeys import HotkeyListener
+
+    engine = Engine(settings, model_path(), bridge_source_dir())
+    engine.start()
+
+    win = MainWindow(engine, settings)
+    hotkeys = HotkeyListener(
+        {"recenter": settings.hotkey_recenter, "pause": settings.hotkey_pause},
+        win.on_hotkey)
+    hotkeys.start()
+
+    win.show()
+    if not settings.wizard_done:
+        win.show_wizard()
+
+    code = app.exec()
+    hotkeys.stop()
+    engine.stop()
+    return code
+
+
+__all__ = ["MainWindow", "SetupWizard", "DiagnosticsDialog", "run_app", "make_font"]

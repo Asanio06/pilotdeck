@@ -1,0 +1,383 @@
+"""Widgets dessinés à la main et helpers de mise en page (PySide6)."""
+
+from __future__ import annotations
+
+import math
+from typing import Optional
+
+from PySide6.QtCore import QPointF, QRectF, QSize, Qt, Signal
+from PySide6.QtGui import (QBrush, QColor, QFont, QImage, QLinearGradient, QPainter,
+                           QPainterPath, QPen, QRadialGradient)
+from PySide6.QtWidgets import (QAbstractButton, QFrame, QHBoxLayout, QLabel, QSizePolicy,
+                               QSlider, QVBoxLayout, QWidget)
+
+from .theme import COLORS
+
+_WEIGHTS = {
+    400: QFont.Weight.Normal,
+    500: QFont.Weight.Medium,
+    600: QFont.Weight.DemiBold,
+    700: QFont.Weight.Bold,
+}
+
+_MONO = "Cascadia Mono"
+_UI = "Segoe UI"
+
+
+def make_font(size: int, weight: int = 400, spacing: Optional[float] = None,
+              family: str = _UI) -> QFont:
+    f = QFont(family)
+    f.setPixelSize(size)
+    f.setWeight(_WEIGHTS.get(weight, QFont.Weight.Normal))
+    if spacing is not None:
+        f.setLetterSpacing(QFont.SpacingType.AbsoluteSpacing, float(spacing))
+    return f
+
+
+def make_label(text: str, size: int | None = None, weight: int = 400,
+               color: str | None = None, spacing: float | None = None,
+               mono: bool = False, parent=None) -> QLabel:
+    lbl = QLabel(text, parent)
+    if size is not None or spacing is not None or mono:
+        lbl.setFont(make_font(size or 13, weight, spacing, _MONO if mono else _UI))
+    elif weight != 400:
+        lbl.setFont(make_font(13, weight))
+    if color:
+        lbl.setStyleSheet(f"color: {color};")
+    return lbl
+
+
+class Card(QFrame):
+    """Carte arrondie avec un en-tête (titre + widgets à droite)."""
+
+    def __init__(self, title: str, parent=None):
+        super().__init__(parent)
+        self.setObjectName("card")
+        self.v = QVBoxLayout(self)
+        self.v.setContentsMargins(20, 16, 20, 18)
+        self.v.setSpacing(12)
+        self.head = QHBoxLayout()
+        self.head.setSpacing(8)
+        self.title = make_label(title.upper(), size=11, weight=700,
+                                color=COLORS["MUTED"], spacing=1.8)
+        self.head.addWidget(self.title)
+        self.head.addStretch(1)
+        self.v.addLayout(self.head)
+
+    def add_header_widget(self, w: QWidget) -> None:
+        self.head.addWidget(w)
+
+    def add(self, w: QWidget, stretch: int = 0) -> QWidget:
+        self.v.addWidget(w, stretch)
+        return w
+
+    def add_layout(self, layout) -> None:
+        self.v.addLayout(layout)
+
+
+class StatusChip(QFrame):
+    def __init__(self, text: str = "", color: str = COLORS["GREEN"], parent=None):
+        super().__init__(parent)
+        self.setObjectName("chip")
+        h = QHBoxLayout(self)
+        h.setContentsMargins(10, 5, 12, 5)
+        h.setSpacing(6)
+        self.dot = QLabel("●")
+        self.dot.setFont(make_font(9))
+        self.label = make_label(text, size=12, weight=600, color=COLORS["MUTED"])
+        h.addWidget(self.dot)
+        h.addWidget(self.label)
+        self.set_state(text, color)
+
+    def set_state(self, text: str, color: str, text_color: str | None = None) -> None:
+        self.dot.setStyleSheet(f"color: {color};")
+        self.label.setText(text)
+        self.label.setStyleSheet(f"color: {text_color or COLORS['MUTED']};")
+        self.adjustSize()
+
+
+class LogoMark(QWidget):
+    def __init__(self, size: int = 42, parent=None):
+        super().__init__(parent)
+        self.setFixedSize(size, size)
+
+    def paintEvent(self, event):  # noqa: N802
+        p = QPainter(self)
+        p.setRenderHint(QPainter.RenderHint.Antialiasing)
+        w = self.width()
+        c = QPointF(w / 2.0, w / 2.0)
+        r = w * 0.34
+        accent = QColor(COLORS["ACCENT"])
+        p.setBrush(Qt.BrushStyle.NoBrush)
+        p.setPen(QPen(accent, 2.0))
+        p.drawEllipse(c, r, r)
+        for dx, dy in ((0, -1), (0, 1), (-1, 0), (1, 0)):
+            p.drawLine(QPointF(c.x() + dx * (r + 1.5), c.y() + dy * (r + 1.5)),
+                       QPointF(c.x() + dx * (r + 6.0), c.y() + dy * (r + 6.0)))
+        p.setPen(Qt.PenStyle.NoPen)
+        p.setBrush(accent)
+        p.drawEllipse(c, 3.4, 3.4)
+        soft = QColor(COLORS["ACCENT_SOFT"])
+        soft.setAlpha(190)
+        p.setBrush(Qt.BrushStyle.NoBrush)
+        p.setPen(QPen(soft, 1.6))
+        p.drawArc(QRectF(c.x() - r * 0.58, c.y() - r * 0.58, r * 1.16, r * 1.16),
+                  int(35 * 16), int(110 * 16))
+
+
+class HeadDial(QWidget):
+    """Cadran : position du regard (yaw/pitch) + inclinaison (roll)."""
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self.setMinimumSize(250, 250)
+        self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Expanding)
+        self.yaw = 0.0
+        self.pitch = 0.0
+        self.roll = 0.0
+        self.active = False
+
+    def set_pose(self, yaw: float, pitch: float, roll: float, active: bool) -> None:
+        changed = (abs(yaw - self.yaw) > 0.02 or abs(pitch - self.pitch) > 0.02
+                   or abs(roll - self.roll) > 0.02 or active != self.active)
+        self.yaw, self.pitch, self.roll, self.active = yaw, pitch, roll, active
+        if changed:
+            self.update()
+
+    def paintEvent(self, event):  # noqa: N802
+        p = QPainter(self)
+        p.setRenderHint(QPainter.RenderHint.Antialiasing)
+        w, h = self.width(), self.height()
+        c = QPointF(w / 2.0, h / 2.0)
+        radius = min(w, h) / 2.0 - 10.0
+
+        grad = QRadialGradient(c, radius)
+        grad.setColorAt(0.0, QColor("#0F1B30"))
+        grad.setColorAt(1.0, QColor("#0A1322"))
+        p.setPen(QPen(QColor(COLORS["BORDER"]), 1.5))
+        p.setBrush(QBrush(grad))
+        p.drawEllipse(c, radius, radius)
+
+        # graduations tous les 10°, majeures tous les 30°
+        for deg in range(0, 360, 10):
+            ang = math.radians(deg)
+            big = deg % 30 == 0
+            r1 = radius - (13.0 if big else 9.0)
+            r2 = radius - 4.0
+            x1 = c.x() + math.sin(ang) * r1
+            y1 = c.y() - math.cos(ang) * r1
+            x2 = c.x() + math.sin(ang) * r2
+            y2 = c.y() - math.cos(ang) * r2
+            p.setPen(QPen(QColor("#3A5A8C" if big else "#263C5C"), 1.4 if big else 1.0))
+            p.drawLine(QPointF(x1, y1), QPointF(x2, y2))
+
+        # axes
+        p.setPen(QPen(QColor("#1B2C48"), 1.0))
+        p.drawLine(QPointF(c.x() - radius + 22, c.y()), QPointF(c.x() + radius - 22, c.y()))
+        p.drawLine(QPointF(c.x(), c.y() - radius + 22), QPointF(c.x(), c.y() + radius - 22))
+
+        # repères G / D
+        p.setFont(make_font(10, 600))
+        p.setPen(QColor(COLORS["MUTED"]))
+        p.drawText(QRectF(c.x() - radius + 8, c.y() - 8, 18, 16),
+                   Qt.AlignmentFlag.AlignCenter, "G")
+        p.drawText(QRectF(c.x() + radius - 26, c.y() - 8, 18, 16),
+                   Qt.AlignmentFlag.AlignCenter, "D")
+
+        span = radius - 30.0
+        if self.active:
+            yaw_c = max(-1.0, min(1.0, self.yaw / 90.0))
+            pitch_c = max(-1.0, min(1.0, self.pitch / 45.0))
+            x = c.x() - yaw_c * span
+            y = c.y() - pitch_c * span
+
+            p.setPen(Qt.PenStyle.NoPen)
+            for rad, alpha in ((30.0, 20), (18.0, 50)):
+                p.setBrush(QColor(73, 197, 255, alpha))
+                p.drawEllipse(QPointF(x, y), rad, rad)
+
+            # trait de roulis
+            roll_rad = math.radians(-self.roll)
+            ux, uy = math.cos(roll_rad) * 26.0, math.sin(roll_rad) * 26.0
+            p.setPen(QPen(QColor(COLORS["ACCENT"]), 2.4))
+            p.drawLine(QPointF(x - ux, y - uy), QPointF(x + ux, y + uy))
+
+            p.setPen(QPen(QColor(COLORS["ACCENT"]), 2.0))
+            p.setBrush(QColor("#D8F3FF"))
+            p.drawEllipse(QPointF(x, y), 5.2, 5.2)
+        else:
+            p.setPen(Qt.PenStyle.NoPen)
+            p.setBrush(QColor("#2A3E5F"))
+            p.drawEllipse(c, 5.0, 5.0)
+
+
+class SliderRow(QWidget):
+    valueChanged = Signal(float)
+
+    def __init__(self, title: str, minimum: float, maximum: float, value: float,
+                 step: float = 0.1, fmt: str = "{:.1f}", hint: str = "", parent=None):
+        super().__init__(parent)
+        self.minimum = float(minimum)
+        self.maximum = float(maximum)
+        self.step = float(step)
+        self.fmt = fmt
+        v = QVBoxLayout(self)
+        v.setContentsMargins(0, 0, 0, 0)
+        v.setSpacing(5)
+        top = QHBoxLayout()
+        top.setSpacing(8)
+        self.name = make_label(title, size=13, weight=600, color=COLORS["TEXT"])
+        self.value_label = make_label(self.fmt.format(value), size=13, weight=600,
+                                      color=COLORS["ACCENT"], mono=True)
+        top.addWidget(self.name)
+        top.addStretch(1)
+        top.addWidget(self.value_label)
+        v.addLayout(top)
+        self.slider = QSlider(Qt.Orientation.Horizontal)
+        self.slider.setRange(0, 1000)
+        self.slider.setSingleStep(1)
+        self.slider.setPageStep(25)
+        self.slider.setCursor(Qt.CursorShape.PointingHandCursor)
+        v.addWidget(self.slider)
+        if hint:
+            v.addWidget(make_label(hint, size=12, color=COLORS["FAINT"]))
+        self._updating = False
+        self.set_value(value)
+        self.slider.valueChanged.connect(self._on_slider)
+
+    def _to_raw(self, value: float) -> int:
+        span = max(1e-9, self.maximum - self.minimum)
+        return int(round((value - self.minimum) / span * 1000.0))
+
+    def _from_raw(self, raw: int) -> float:
+        v = self.minimum + (self.maximum - self.minimum) * raw / 1000.0
+        return round(v / self.step) * self.step if self.step > 0 else v
+
+    def set_value(self, value: float) -> None:
+        self._updating = True
+        self.slider.setValue(self._to_raw(value))
+        self.value_label.setText(self.fmt.format(value))
+        self._updating = False
+
+    def value(self) -> float:
+        return self._from_raw(self.slider.value())
+
+    def _on_slider(self, raw: int) -> None:
+        v = self._from_raw(raw)
+        self.value_label.setText(self.fmt.format(v))
+        if not self._updating:
+            self.valueChanged.emit(v)
+
+
+class ToggleSwitch(QAbstractButton):
+    def __init__(self, checked: bool = False, parent=None):
+        super().__init__(parent)
+        self.setCheckable(True)
+        self.setChecked(checked)
+        self.setFixedSize(40, 22)
+        self.setCursor(Qt.CursorShape.PointingHandCursor)
+
+    def paintEvent(self, event):  # noqa: N802
+        p = QPainter(self)
+        p.setRenderHint(QPainter.RenderHint.Antialiasing)
+        on = self.isChecked()
+        p.setPen(Qt.PenStyle.NoPen)
+        p.setBrush(QColor(COLORS["ACCENT"]) if on else QColor("#2B4268"))
+        p.drawRoundedRect(QRectF(0, 0, 40, 22), 11, 11)
+        p.setBrush(QColor("#061401") if on else QColor("#B4C6E2"))
+        p.drawEllipse(QRectF(21 if on else 3, 3, 16, 16))
+
+
+class ToggleCell(QWidget):
+    """Petit libellé + interrupteur, cliquable partout."""
+
+    toggled = Signal(bool)
+
+    def __init__(self, label: str, checked: bool = False, parent=None):
+        super().__init__(parent)
+        h = QHBoxLayout(self)
+        h.setContentsMargins(0, 0, 0, 0)
+        h.setSpacing(8)
+        self.label = make_label(label, size=13, weight=500, color=COLORS["TEXT"])
+        self.switch = ToggleSwitch(checked)
+        h.addWidget(self.switch)
+        h.addWidget(self.label)
+        h.addStretch(1)
+        self.label.mousePressEvent = self._clicked  # type: ignore[assignment]
+        self.switch.clicked.connect(self.toggled.emit)
+
+    def _clicked(self, event) -> None:
+        self.switch.toggle()
+
+    def isChecked(self) -> bool:  # noqa: N802
+        return self.switch.isChecked()
+
+    def setChecked(self, value: bool) -> None:  # noqa: N802
+        self.switch.setChecked(value)
+
+
+class CameraPreview(QWidget):
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self.setMinimumHeight(150)
+        self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Expanding)
+        self._img: Optional[QImage] = None
+        self.placeholder = "Aucune image caméra"
+
+    def set_frame_bgr(self, bgr) -> None:
+        import cv2
+        rgb = cv2.cvtColor(bgr, cv2.COLOR_BGR2RGB)
+        h, w, ch = rgb.shape
+        self._img = QImage(rgb.data, w, h, ch * w, QImage.Format.Format_RGB888).copy()
+        self.update()
+
+    def clear(self) -> None:
+        self._img = None
+        self.update()
+
+    def paintEvent(self, event):  # noqa: N802
+        p = QPainter(self)
+        p.setRenderHint(QPainter.RenderHint.Antialiasing)
+        r = QRectF(self.rect()).adjusted(0.5, 0.5, -0.5, -0.5)
+        path = QPainterPath()
+        path.addRoundedRect(r, 14, 14)
+        p.setClipPath(path)
+        p.fillRect(r, QColor("#0A1322"))
+        if self._img is not None and self._img.width() > 0:
+            iw, ih = self._img.width(), self._img.height()
+            scale = max(r.width() / iw, r.height() / ih)
+            dw, dh = iw * scale, ih * scale
+            x = r.x() + (r.width() - dw) / 2.0
+            y = r.y() + (r.height() - dh) / 2.0
+            p.drawImage(QRectF(x, y, dw, dh), self._img)
+        else:
+            p.setPen(QColor(COLORS["FAINT"]))
+            p.setFont(make_font(12))
+            p.drawText(r, Qt.AlignmentFlag.AlignCenter, self.placeholder)
+        p.setClipping(False)
+        p.setBrush(Qt.BrushStyle.NoBrush)
+        p.setPen(QPen(QColor(COLORS["BORDER"]), 1.0))
+        p.drawRoundedRect(r, 14, 14)
+
+
+class GradientRoot(QWidget):
+    """Fond de fenêtre : dégradé vertical + halo cyan."""
+
+    def paintEvent(self, event):  # noqa: N802
+        p = QPainter(self)
+        p.setRenderHint(QPainter.RenderHint.Antialiasing)
+        g = QLinearGradient(0, 0, 0, self.height())
+        g.setColorAt(0.0, QColor("#070C15"))
+        g.setColorAt(1.0, QColor("#0C1628"))
+        p.fillRect(self.rect(), QBrush(g))
+        halo = QRadialGradient(QPointF(self.width() * 0.28, -40),
+                               self.width() * 0.75)
+        halo.setColorAt(0.0, QColor(52, 130, 210, 46))
+        halo.setColorAt(1.0, QColor(0, 0, 0, 0))
+        p.fillRect(self.rect(), QBrush(halo))
+
+
+__all__ = [
+    "make_font", "make_label", "Card", "StatusChip", "LogoMark", "HeadDial",
+    "SliderRow", "ToggleSwitch", "ToggleCell", "CameraPreview", "GradientRoot",
+]

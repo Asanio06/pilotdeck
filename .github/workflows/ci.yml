@@ -1,0 +1,54 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  tests:
+    name: Tests (Linux)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - name: Dépendances
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt -r requirements-dev.txt
+      - name: Pytest
+        run: pytest -q
+
+  build-windows:
+    name: Build Windows + auto-test
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - name: Dépendances
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt -r requirements-dev.txt
+      - name: Build PyInstaller
+        run: pyinstaller packaging/PilotDeck.spec --noconfirm --distpath dist --workpath build
+      - name: Auto-test de l'exécutable gelé (modèle, pipeline, FT_SharedMem, NPClient64)
+        run: |
+          .\dist\PilotDeck\PilotDeck-tools.exe --self-test --json selftest.json
+          if ($LASTEXITCODE -ne 0) { Get-Content selftest.json; exit 1 }
+      - name: Archive zip
+        shell: pwsh
+        run: |
+          Compress-Archive -Path dist\PilotDeck -DestinationPath PilotDeck-windows-x64.zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: PilotDeck-windows-x64
+          path: |
+            PilotDeck-windows-x64.zip
+            selftest.json

@@ -1,0 +1,140 @@
+# Architecture — PilotDeck 0.2.0
+
+## Vue d'ensemble
+
+```
+┌────────────────────────────── Process PilotDeck (Python) ──────────────────────────────┐
+│                                                                                         │
+│  [CameraStream]  dernière image, horodatée       (thread caméra)                        │
+│        │                                                                                │
+│        ▼                                                                                │
+│  [HeadLandmarker]  MediaPipe Face Landmarker (VIDEO) → matrice 4×4 → Pose (deg / mm)   │
+│        │                                                                                │
+│        ▼                                                                                │
+│  [Pipeline]  FSM Tracking → One-Euro 6 axes → neutre → mapping (deadzone, gain, tanh)   │
+│        │                       ▲                         │                              │
+│        │                 [Settings]                [blend reprise]                      │
+│        ▼                                                                                │
+│  [FreeTrackWriter]  FT_SharedMem (108 octets)  ◄──── écrit à chaque image              │
+│        │                                                                                │
+│  [HookManager]  HKCU\Software\NaturalPoint\NATURALPOINT\NPClient Location\Path          │
+│                                                                                         │
+│  [Engine thread]  boucle capture→détection→pipeline→écriture + snapshot d'état           │
+│  [Hotkeys thread] RegisterHotKey F9/F10 → Engine.request_recenter()/toggle_pause()      │
+│  [UI thread]      PySide6 (fenêtre, cadran, sliders, wizard) lit le snapshot à 25 Hz    │
+└─────────────────────────────────────────────────────────────────────────────────────────┘
+                                                    │
+            MSFS 2024/2020 charge NPClient64.dll depuis le Path du registre
+            et lit la pose dans FT_SharedMem (protocole FreeTrack, 60 Hz)
+```
+
+## Modules
+
+| Module | Rôle | Testable hors Windows |
+|---|---|---|
+| `pilotdeck/core/pose.py` | Type `Pose` (convention FreeTrack : yaw+ gauche, pitch+ haut, roll+ gauche, x/y/z mm) | oui |
+| `pilotdeck/core/filters.py` | `OneEuroFilter`, `PoseSmoother`, paramètres depuis le slider « Fluidité » | oui |
+| `pilotdeck/core/mapping.py` | `MapParams`, deadzone soustractive, `soft_limit` (tanh), inversion, gains | oui |
+| `pilotdeck/core/state.py` | `TrackingFSM` : TRACKING → UNCERTAIN (0,3 s) → LOST | oui |
+| `pilotdeck/pipeline.py` | Orchestration : auto-neutre (8 images), neutralisation, blend de reprise (τ=0,3 s), pause/reprise | oui |
+| `pilotdeck/pose/landmarker.py` | MediaPipe Face Landmarker → `matrix_to_pose()` | Linux (image fixe) |
+| `pilotdeck/camera.py` | Capture OpenCV (DSHOW/MSMF), dernière image seulement, résolution/fps | non (matériel) |
+| `pilotdeck/output/freetrack.py` | Structure `FTHeap` (108 o) + `FreeTrackWriter` (CreateFileMapping/MapViewOfFile) | Linux : layout ; Windows : écriture |
+| `pilotdeck/output/hook.py` | Sauvegarde/écriture/restauration de la clé NPClient + copie des DLL dans `%LOCALAPPDATA%\PilotDeck\bridge` | non (registre) |
+| `pilotdeck/hotkeys.py` | `RegisterHotKey` (F9 recentrer, F10 pause) | non |
+| `pilotdeck/app.py` | `Engine` : threads, commandes, snapshot | non |
+| `pilotdeck/selftest.py` | Auto-test sans interface (modèle, pipeline, écriture FT, lecture via NPClient64, hook) | oui (Windows: complet) |
+| `pilotdeck/ui/*` | PySide6 : `MainWindow`, `SetupWizard`, `DiagnosticsDialog`, widgets dessinés | offscreen |
+
+## Décisions structurantes
+
+### 1. Sortie MSFS = pont TrackIR/NPClient (pas SimConnect)
+`SimConnect_CameraSetRelative6DOF` est **obsolète et non maintenu** en MSFS 2024
+(caméra figée, plus de pan/zoom ; réponse Asobo sur devsupport). La **Camera API**
+2024 (bêta) pilote une caméra add-on séparée, pas la caméra cockpit.
+Le seul canal fiable pour injecter une pose cockpit reste le protocole
+**TrackIR (NPClient) / FreeTrack**, exactement ce que fait opentrack.
+
+PilotDeck n'embarque pas opentrack : il réutilise uniquement ses deux DLL
+`NPClient64.dll` / `NPClient.dll` (licence ISC, 20 Ko), qui lisent la mémoire
+partagée `FT_SharedMem` que PilotDeck écrit. C'est le même chemin que
+MotionDeck / MSFS-HeadTrack / Lookout.
+
+### 2. Le hook registre est une ressource possédée
+`HKCU\Software\NaturalPoint\NATURALPOINT\NPClient Location\Path` pointe vers
+`%LOCALAPPDATA%\PilotDeck\bridge\` (les DLL y sont copiées au démarrage).
+
+- `install()` : lit la valeur en cours ; si elle n'est pas la nôtre, la mémorise
+  dans `settings.json` (`hook_previous`, `hook_previous_existed`) puis écrit notre chemin.
+- `restore()` (sortie propre) : réécrit la valeur précédente ou supprime `Path`.
+- crash : la clé reste sur notre dossier ; au prochain lancement `install()` voit
+  qu'elle est déjà à nous et ne réécrase pas la sauvegarde → la restauration reste correcte.
+
+### 3. Layout mémoire FreeTrack (`FT_SharedMem`, 108 octets)
+
+| offset | champ |
+|---|---|
+| 0 | `DataID` (int32, incrémenté à chaque écriture) |
+| 4 / 8 | `CamWidth` / `CamHeight` |
+| 12 / 16 / 20 | `Yaw` / `Pitch` / `Roll` (float32, **radians**) |
+| 24 / 28 / 32 | `X` / `Y` / `Z` (float32, **mm**) |
+| 36 → 56 | `RawYaw…RawZ` |
+| 60 → 88 | `X1…Y4` (inutilisé) |
+| 92 / 96 / 104 | `GameId` / `table[8]` / `GameId2` |
+
+`NPClient64.dll` multiplie les radians par `16383/π` et les mm par `16383/500`
+avant de les rendre à MSFS. `Pose` (degrés) → `pose_to_freetrack()` clamps
+(±165° lacet, ±85° tangage, ±45° roulis, ±490 mm) puis radians.
+
+### 4. Conventions de signes
+MediaPipe fournit une matrice « modèle de visage canonique → caméra » dans un repère
+x droite, y **haut**, z vers le spectateur (la matrice est en cm) :
+
+- `yaw = asin(R[0,2])` — le nez pointe vers +X (droite de l'image = gauche du pilote) → **positif = tête tournée à gauche** ✔ FreeTrack
+- `pitch = asin(R[1,2])` — nez vers +Y → **positif = tête levée** ✔ FreeTrack
+- `roll = -atan2(R[1,0], R[1,1])` — rotation anti-horaire vue caméra = tête penchée à droite → on négative pour avoir **positif = penché à gauche** ✔ FreeTrack
+- `x = tx·10`, `y = ty·10`, `z = -tz·10` (mm ; z positif = vers l'écran)
+
+Chaque axe est inversible dans l'UI (mode Avancé) pour rattraper toute différence de convention.
+
+### 5. Fluidité
+- **Dernière image seulement** : la caméra publie un `Frame` (image + `time.monotonic()`) ;
+  l'engine ne traite jamais une image en retard (pas de file).
+- **One-Euro par axe** (rotations et translations séparées) : `min_cutoff` de 3,2 Hz
+  (Fluidité 0) à 0,35 Hz (Fluidité 100), `beta` de 0,12 à 0,015.
+- **Mapping** : deadzone soustractive → gain → `limit·tanh(gain·v/limit)`.
+- **Pertes de visage** : gel de la dernière pose (aucun saut), reprise avec un offset
+  qui décroît exponentiellement en ~0,3 s.
+- **Pause** : la sortie est mise à zéro (MSFS retire le tracking → vue recentrée) ;
+  à la reprise, un nouveau neutre est capturé sur les 8 premières images stables (pas de saut).
+- **Auto-neutre** : au démarrage, moyenne des 8 premières poses filtrées → point zéro.
+
+### 6. Threads
+| Thread | Rôle | Cadence |
+|---|---|---|
+| caméra | `cv2.VideoCapture.read()` → dernière image | 60 Hz |
+| engine | détection + pipeline + écriture FT + snapshot | ~60 Hz |
+| hotkeys | `GetMessageW` + `WM_HOTKEY` | événements |
+| UI | `QTimer` 40 ms lit le snapshot | 25 Hz |
+
+Le snapshot est un dict remplacé sous verrou court ; l'UI ne bloque jamais l'engine.
+
+### 7. Assistant de premier lancement
+3 pages : caméra (index + aperçu) → éclairage (luminance moyenne sur image réduite,
+seuils 62 / 215) → position de vol (pose neutre capturée). `wizard_done` persiste dans
+`settings.json`.
+
+## Ce qui n'est pas dans cette version
+
+- Auto-pause via `CAMERA_STATE` SimConnect (menus, hors cockpit).
+- Profils par avion.
+- Module physique (G, turbulence, roulement piste).
+- Téléphone comme capteur, eye tracking.
+- Installeur signé, auto-update.
+
+## Références
+
+- opentrack — `proto-ft`, `contrib/npclient/npclient.c`, `freetrackclient/fttypes.h` (ISC)
+- MediaPipe Face Landmarker (Apache-2.0)
+- SimConnect_CameraSetRelative6DOF obsolète : devsupport.flightsimulator.com/t/14057
+- Camera API 2024 (bêta, caméra add-on) : docs.flightsimulator.com/msfs2024/.../camera-api/

@@ -1,0 +1,46 @@
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    name: Release Windows
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - name: Dépendances
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt -r requirements-dev.txt
+      - name: Build PyInstaller
+        run: pyinstaller packaging/PilotDeck.spec --noconfirm --distpath dist --workpath build
+      - name: Auto-test de l'exécutable gelé
+        run: |
+          .\dist\PilotDeck\PilotDeck-tools.exe --self-test --json selftest.json
+          if ($LASTEXITCODE -ne 0) { Get-Content selftest.json; exit 1 }
+      - name: Archive
+        shell: pwsh
+        run: |
+          $tag = "${{ github.ref_name }}"
+          Compress-Archive -Path dist\PilotDeck -DestinationPath "PilotDeck-$tag-windows-x64.zip"
+          Get-FileHash "PilotDeck-$tag-windows-x64.zip" -Algorithm SHA256 |
+            ForEach-Object { "$($_.Hash)  PilotDeck-$tag-windows-x64.zip" } | Set-Content SHA256SUMS.txt
+      - name: GitHub Release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh release create "${{ github.ref_name }}" \
+            "PilotDeck-${{ github.ref_name }}-windows-x64.zip" \
+            selftest.json SHA256SUMS.txt \
+            --title "PilotDeck ${{ github.ref_name }}" \
+            --notes-file docs/RELEASE_NOTES.md

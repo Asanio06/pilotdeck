@@ -1,0 +1,195 @@
+"""Moteur temps réel : caméra -> landmarker -> pipeline -> FreeTrack, + hook NPClient."""
+
+from __future__ import annotations
+
+import threading
+import time
+from pathlib import Path
+from typing import Optional
+
+import cv2
+
+from .camera import CameraStream, Frame
+from .core.pose import Pose
+from .output.freetrack import NullWriter, make_writer
+from .output.hook import HookManager
+from .pipeline import Pipeline
+from .pose.landmarker import HeadLandmarker
+
+
+class Engine:
+    """Boucle de traitement (thread) + état publié pour l'UI."""
+
+    def __init__(self, settings, model_path: str | Path, bridge_source_dir: str | Path):
+        self.settings = settings
+        self.model_path = str(model_path)
+        self.bridge_source_dir = Path(bridge_source_dir)
+
+        self.camera = CameraStream(
+            index=int(settings.camera_index),
+            width=int(settings.camera_width),
+            height=int(settings.camera_height),
+            fps=int(settings.camera_fps),
+        )
+        self.pipeline = Pipeline(settings)
+        self.writer = make_writer()
+        self.hook = HookManager(self.bridge_source_dir, settings)
+        self.landmarker: Optional[HeadLandmarker] = None
+
+        self._stop_evt = threading.Event()
+        self._thread: Optional[threading.Thread] = None
+        self._recenter_req = threading.Event()
+        self._pause_req = threading.Event()
+
+        self._status_lock = threading.Lock()
+        self._status: dict = {
+            "state": "starting",
+            "has_face": False,
+            "out": (0.0,) * 6,
+            "rel": (0.0,) * 6,
+            "jitter": 0.0,
+            "inference_ms": 0.0,
+            "fps_proc": 0.0,
+            "paused": False,
+            "writer": getattr(self.writer, "name", "null"),
+            "bridge_ok": False,
+            "error": "",
+            "started_at": time.time(),
+        }
+        self._fps_stamps: list[float] = []
+
+    # ------------------------------------------------------------- cycle de vie
+    def start(self) -> None:
+        self.hook.ensure_bridge_dir(self.bridge_source_dir)
+        try:
+            self.hook.install()
+        except Exception as exc:  # pragma: no cover
+            with self._status_lock:
+                self._status["error"] = f"hook: {exc}"
+        self.camera.start()
+        self._thread = threading.Thread(target=self._run, daemon=True, name="PilotDeckEngine")
+        self._thread.start()
+
+    def stop(self) -> None:
+        self._stop_evt.set()
+        self.camera.stop()
+        if self._thread is not None:
+            self._thread.join(timeout=2.0)
+        try:
+            self.hook.restore()
+        except Exception:
+            pass
+        try:
+            self.writer.close()
+        except Exception:
+            pass
+        if self.landmarker is not None:
+            self.landmarker.close()
+        try:
+            self.settings.save()
+        except Exception:
+            pass
+
+    # --------------------------------------------------------------- commandes
+    def request_recenter(self) -> None:
+        self._recenter_req.set()
+
+    def request_toggle_pause(self) -> None:
+        self._pause_req.set()
+
+    def switch_camera(self, index: int) -> None:
+        """Change de caméra à chaud (utilisé par l'assistant)."""
+        self.settings.camera_index = int(index)
+        try:
+            self.camera.stop()
+            self.camera.join(timeout=1.0)
+        except Exception:
+            pass
+        self.camera = CameraStream(
+            index=int(index), width=int(self.settings.camera_width),
+            height=int(self.settings.camera_height), fps=int(self.settings.camera_fps))
+        self.camera.start()
+
+    def set_paused(self, paused: bool) -> None:
+        if paused:
+            self.pipeline.pause()
+        else:
+            self.pipeline.resume()
+        with self._status_lock:
+            self._status["paused"] = bool(paused)
+
+    def snapshot(self) -> dict:
+        with self._status_lock:
+            return dict(self._status)
+
+    # ------------------------------------------------------------------ boucle
+    def _run(self) -> None:  # pragma: no cover - temps réel / matériel
+        try:
+            self.landmarker = HeadLandmarker(self.model_path)
+        except Exception as exc:
+            with self._status_lock:
+                self._status["state"] = "error"
+                self._status["error"] = f"modèle: {exc}"
+            return
+
+        last_seq = 0
+        inf_ema = 0.0
+        while not self._stop_evt.is_set():
+            # commandes utilisateur
+            if self._recenter_req.is_set():
+                self._recenter_req.clear()
+                self.pipeline.recenter()
+            if self._pause_req.is_set():
+                self._pause_req.clear()
+                self.set_paused(not self.pipeline.paused)
+
+            frame: Optional[Frame] = self.camera.latest()
+            if frame is None or frame.seq == last_seq:
+                time.sleep(0.002)
+                continue
+            last_seq = frame.seq
+
+            t0 = time.monotonic()
+            try:
+                rgb = cv2.cvtColor(frame.image, cv2.COLOR_BGR2RGB)
+                pose = self.landmarker.detect(rgb, int(frame.ts * 1000.0))
+            except Exception as exc:
+                with self._status_lock:
+                    self._status["error"] = f"detect: {exc}"
+                time.sleep(0.01)
+                continue
+            t1 = time.monotonic()
+
+            out = self.pipeline.process(pose, t1)
+            try:
+                self.writer.write(out.out, cam=(frame.image.shape[1], frame.image.shape[0]))
+            except Exception as exc:
+                with self._status_lock:
+                    self._status["error"] = f"write: {exc}"
+
+            inf_ms = (t1 - t0) * 1000.0
+            inf_ema = inf_ms if inf_ema == 0.0 else inf_ema * 0.9 + inf_ms * 0.1
+            self._fps_stamps.append(t1)
+            if len(self._fps_stamps) > 90:
+                self._fps_stamps = self._fps_stamps[-60:]
+            fps = 0.0
+            if len(self._fps_stamps) >= 2:
+                span = self._fps_stamps[-1] - self._fps_stamps[0]
+                if span > 0:
+                    fps = (len(self._fps_stamps) - 1) / span
+
+            with self._status_lock:
+                self._status.update({
+                    "state": out.state,
+                    "has_face": out.has_face,
+                    "out": out.out.as_tuple(),
+                    "rel": out.rel.as_tuple(),
+                    "jitter": out.jitter,
+                    "inference_ms": inf_ema,
+                    "fps_proc": fps,
+                    "bridge_ok": self.hook.is_ours(),
+                    "writer": getattr(self.writer, "name", "null"),
+                })
+
+
+__all__ = ["Engine", "Pose", "NullWriter"]
