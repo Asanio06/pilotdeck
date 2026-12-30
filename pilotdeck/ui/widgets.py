@@ -8,8 +8,8 @@ from typing import Optional
 from PySide6.QtCore import QPointF, QRectF, QSize, Qt, Signal
 from PySide6.QtGui import (QBrush, QColor, QFont, QImage, QLinearGradient, QPainter,
                            QPainterPath, QPen, QRadialGradient)
-from PySide6.QtWidgets import (QAbstractButton, QFrame, QHBoxLayout, QLabel, QSizePolicy,
-                               QSlider, QVBoxLayout, QWidget)
+from PySide6.QtWidgets import (QAbstractButton, QFrame, QHBoxLayout, QLabel, QPushButton,
+                               QSizePolicy, QSlider, QVBoxLayout, QWidget)
 
 from .theme import COLORS
 
@@ -107,9 +107,10 @@ class LogoMark(QWidget):
         w = self.width()
         c = QPointF(w / 2.0, w / 2.0)
         r = w * 0.34
+        ink = QColor(COLORS["NAVY"])
         accent = QColor(COLORS["ACCENT"])
         p.setBrush(Qt.BrushStyle.NoBrush)
-        p.setPen(QPen(accent, 2.0))
+        p.setPen(QPen(ink, 2.0))
         p.drawEllipse(c, r, r)
         for dx, dy in ((0, -1), (0, 1), (-1, 0), (1, 0)):
             p.drawLine(QPointF(c.x() + dx * (r + 1.5), c.y() + dy * (r + 1.5)),
@@ -117,8 +118,8 @@ class LogoMark(QWidget):
         p.setPen(Qt.PenStyle.NoPen)
         p.setBrush(accent)
         p.drawEllipse(c, 3.4, 3.4)
-        soft = QColor(COLORS["ACCENT_SOFT"])
-        soft.setAlpha(190)
+        soft = QColor(COLORS["ACCENT"])
+        soft.setAlpha(170)
         p.setBrush(Qt.BrushStyle.NoBrush)
         p.setPen(QPen(soft, 1.6))
         p.drawArc(QRectF(c.x() - r * 0.58, c.y() - r * 0.58, r * 1.16, r * 1.16),
@@ -148,12 +149,12 @@ class HeadDial(QWidget):
         p = QPainter(self)
         p.setRenderHint(QPainter.RenderHint.Antialiasing)
         w, h = self.width(), self.height()
-        c = QPointF(w / 2.0, h / 2.0)
-        radius = min(w, h) / 2.0 - 10.0
+        c = QPointF(w / 2.0, (h - 14.0) / 2.0)
+        radius = min(w, h - 14.0) / 2.0 - 8.0
 
         grad = QRadialGradient(c, radius)
-        grad.setColorAt(0.0, QColor("#0F1B30"))
-        grad.setColorAt(1.0, QColor("#0A1322"))
+        grad.setColorAt(0.0, QColor("#FFFFFF"))
+        grad.setColorAt(1.0, QColor("#F6F1E6"))
         p.setPen(QPen(QColor(COLORS["BORDER"]), 1.5))
         p.setBrush(QBrush(grad))
         p.drawEllipse(c, radius, radius)
@@ -168,11 +169,11 @@ class HeadDial(QWidget):
             y1 = c.y() - math.cos(ang) * r1
             x2 = c.x() + math.sin(ang) * r2
             y2 = c.y() - math.cos(ang) * r2
-            p.setPen(QPen(QColor("#3A5A8C" if big else "#263C5C"), 1.4 if big else 1.0))
+            p.setPen(QPen(QColor("#8C8471" if big else "#CDC4B0"), 1.4 if big else 1.0))
             p.drawLine(QPointF(x1, y1), QPointF(x2, y2))
 
         # axes
-        p.setPen(QPen(QColor("#1B2C48"), 1.0))
+        p.setPen(QPen(QColor("#E4DCCB"), 1.0))
         p.drawLine(QPointF(c.x() - radius + 22, c.y()), QPointF(c.x() + radius - 22, c.y()))
         p.drawLine(QPointF(c.x(), c.y() - radius + 22), QPointF(c.x(), c.y() + radius - 22))
 
@@ -193,7 +194,7 @@ class HeadDial(QWidget):
 
             p.setPen(Qt.PenStyle.NoPen)
             for rad, alpha in ((30.0, 20), (18.0, 50)):
-                p.setBrush(QColor(73, 197, 255, alpha))
+                p.setBrush(QColor(232, 89, 12, alpha))
                 p.drawEllipse(QPointF(x, y), rad, rad)
 
             # trait de roulis
@@ -203,12 +204,26 @@ class HeadDial(QWidget):
             p.drawLine(QPointF(x - ux, y - uy), QPointF(x + ux, y + uy))
 
             p.setPen(QPen(QColor(COLORS["ACCENT"]), 2.0))
-            p.setBrush(QColor("#D8F3FF"))
+            p.setBrush(QColor("#FFFFFF"))
             p.drawEllipse(QPointF(x, y), 5.2, 5.2)
         else:
             p.setPen(Qt.PenStyle.NoPen)
-            p.setBrush(QColor("#2A3E5F"))
+            p.setBrush(QColor("#CFC6B4"))
             p.drawEllipse(c, 5.0, 5.0)
+
+        # anneau de zone morte (échelle : ±90° lacet / ±45° tangage)
+        dz = getattr(self, "deadzone_deg", 0.0)
+        if dz and dz > 0.2 and self.active:
+            rdz = radius * (dz / 90.0)
+            p.setBrush(Qt.BrushStyle.NoBrush)
+            p.setPen(QPen(QColor(185, 172, 150), 1.0, Qt.PenStyle.DotLine))
+            p.drawEllipse(c, rdz, rdz)
+
+        # légende sous le cadran
+        p.setFont(make_font(9, 600, 1.0))
+        p.setPen(QColor(COLORS["MUTED"]))
+        p.drawText(QRectF(0, h - 16, w, 16), Qt.AlignmentFlag.AlignCenter,
+                   "YAW  ←→   ·   PITCH  ↑↓")
 
 
 class SliderRow(QWidget):
@@ -228,7 +243,7 @@ class SliderRow(QWidget):
         top.setSpacing(8)
         self.name = make_label(title, size=13, weight=600, color=COLORS["TEXT"])
         self.value_label = make_label(self.fmt.format(value), size=13, weight=600,
-                                      color=COLORS["ACCENT"], mono=True)
+                                      color=COLORS["ACCENT_INK"], mono=True)
         top.addWidget(self.name)
         top.addStretch(1)
         top.addWidget(self.value_label)
@@ -274,7 +289,7 @@ class ToggleSwitch(QAbstractButton):
         super().__init__(parent)
         self.setCheckable(True)
         self.setChecked(checked)
-        self.setFixedSize(40, 22)
+        self.setFixedSize(44, 24)
         self.setCursor(Qt.CursorShape.PointingHandCursor)
 
     def paintEvent(self, event):  # noqa: N802
@@ -282,10 +297,11 @@ class ToggleSwitch(QAbstractButton):
         p.setRenderHint(QPainter.RenderHint.Antialiasing)
         on = self.isChecked()
         p.setPen(Qt.PenStyle.NoPen)
-        p.setBrush(QColor(COLORS["ACCENT"]) if on else QColor("#2B4268"))
-        p.drawRoundedRect(QRectF(0, 0, 40, 22), 11, 11)
-        p.setBrush(QColor("#061401") if on else QColor("#B4C6E2"))
-        p.drawEllipse(QRectF(21 if on else 3, 3, 16, 16))
+        p.setBrush(QColor(COLORS["ACCENT"]) if on else QColor("#C9BFAA"))
+        p.drawRoundedRect(QRectF(0, 0, 44, 24), 12, 12)
+        p.setBrush(QColor("#FFFFFF"))
+        p.setPen(QPen(QColor(COLORS["ACCENT"]) if on else QColor("#A99E88"), 1.0))
+        p.drawEllipse(QRectF(23 if on else 3, 3, 18, 18))
 
 
 class ToggleCell(QWidget):
@@ -304,7 +320,7 @@ class ToggleCell(QWidget):
         h.addWidget(self.label)
         h.addStretch(1)
         self.label.mousePressEvent = self._clicked  # type: ignore[assignment]
-        self.switch.clicked.connect(self.toggled.emit)
+        self.switch.toggled.connect(self.toggled.emit)
 
     def _clicked(self, event) -> None:
         self.switch.toggle()
@@ -342,7 +358,7 @@ class CameraPreview(QWidget):
         path = QPainterPath()
         path.addRoundedRect(r, 14, 14)
         p.setClipPath(path)
-        p.fillRect(r, QColor("#0A1322"))
+        p.fillRect(r, QColor("#F3EEE2"))
         if self._img is not None and self._img.width() > 0:
             iw, ih = self._img.width(), self._img.height()
             scale = max(r.width() / iw, r.height() / ih)
@@ -367,17 +383,43 @@ class GradientRoot(QWidget):
         p = QPainter(self)
         p.setRenderHint(QPainter.RenderHint.Antialiasing)
         g = QLinearGradient(0, 0, 0, self.height())
-        g.setColorAt(0.0, QColor("#070C15"))
-        g.setColorAt(1.0, QColor("#0C1628"))
+        g.setColorAt(0.0, QColor("#F7F3EA"))
+        g.setColorAt(1.0, QColor("#ECE5D5"))
         p.fillRect(self.rect(), QBrush(g))
-        halo = QRadialGradient(QPointF(self.width() * 0.28, -40),
+        halo = QRadialGradient(QPointF(self.width() * 0.85, -self.height() * 0.10),
                                self.width() * 0.75)
-        halo.setColorAt(0.0, QColor(52, 130, 210, 46))
-        halo.setColorAt(1.0, QColor(0, 0, 0, 0))
+        halo.setColorAt(0.0, QColor(255, 170, 110, 46))
+        halo.setColorAt(1.0, QColor(255, 170, 110, 0))
         p.fillRect(self.rect(), QBrush(halo))
+
+
+class HotkeyRow(QWidget):
+    """Ligne « libellé ... [ touche ] » cliquable pour rebinder."""
+
+    clicked = Signal()
+
+    def __init__(self, label: str, key: str, parent=None):
+        super().__init__(parent)
+        h = QHBoxLayout(self)
+        h.setContentsMargins(0, 0, 0, 0)
+        h.setSpacing(8)
+        self.label = make_label(label, size=13, weight=600, color=COLORS["INK"])
+        self.btn = QPushButton(key)
+        self.btn.setObjectName("keycap")
+        self.btn.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.btn.setToolTip("Cliquer pour changer de touche")
+        self.btn.clicked.connect(lambda *_: self.clicked.emit())
+        h.addWidget(self.label)
+        h.addStretch(1)
+        h.addWidget(self.btn)
+
+    def set_key(self, key: str) -> None:
+        self.btn.setText(key)
+
 
 
 __all__ = [
     "make_font", "make_label", "Card", "StatusChip", "LogoMark", "HeadDial",
     "SliderRow", "ToggleSwitch", "ToggleCell", "CameraPreview", "GradientRoot",
+    "HotkeyRow",
 ]

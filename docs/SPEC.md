@@ -1,4 +1,4 @@
-# Spécification — PilotDeck 0.2.0
+# Spécification — PilotDeck 0.3.0
 
 > Head tracking webcam pour Microsoft Flight Simulator 2020 / 2024.
 > Ce document fixe le périmètre de la version 0.2.0 (« première version utilisable »),
@@ -122,3 +122,29 @@ sans laisser de trace dans le registre à la fermeture.
 | 0.4.0 | module physique (G, turbulence, roulement, touché), presets par type d'appareil |
 | 0.5.0 | téléphone comme capteur (Wi-Fi/USB), sortie UDP (opentrack/MotionDeck), import/export profils |
 | 1.0.0 | eye tracking optionnel, installeur signé, auto-update, autres jeux compatibles TrackIR |
+
+
+---
+
+## 9. Ajouts de la version 0.3.0 (retour du premier test Windows)
+
+| ID | Exigence | Vérification |
+|---|---|---|
+| FR-24 | Les interrupteurs d'inversion (Yaw, Pitch, Roll, X, Y, Z) mettent à jour les réglages immédiatement, au clic sur l'interrupteur comme sur le libellé | test UI scripté (offscreen) ; `test_map_axis_invert_gain_limit` |
+| FR-25 | La sortie FreeTrack est écrite à cadence fixe 120 Hz, indépendante de la fréquence caméra, avec extrapolation de la pose (vitesse estimée, plafond 75 ms) | revue `app._writer_loop` ; `test_extrapolate_linear_and_clamped` |
+| FR-26 | La pose est horodatée au temps de capture (`frame.ts`) pour que l'âge extrapolé couvre l'inférence | revue `app._run` |
+| FR-27 | La caméra négocie MJPG 1280×720@60, mesure les ips réels, et retombe sur 640×480@60 / 720p@30 si besoin | revue `camera._open` ; statut UI |
+| FR-28 | L'image envoyée à MediaPipe est réduite à 640 px de large quand la capture est plus grande | revue `app._run` |
+| FR-29 | Deux raccourcis globaux rebindables (Recentrer, Pause) : capture de touche dans l'UI (F1–F12, Inser, Suppr, Début, Fin, Page↑↓, Pause), doublons échangés, réglages persistés, listener relancé à chaud | script KeyCaptureDialog + `HotkeyManager.update` ; manuel Windows |
+| FR-30 | L'assistant met à jour l'étape affichée et les boutons (Retour / Calibrer et terminer) à chaque changement de page | script offscreen |
+| FR-31 | L'interface utilise le thème clair « papier & encre » (distinct des UIs sombres), contrastes WCAG vérifiés (texte ≥ 4.5:1), aucun texte tronqué | audit contraste + captures `docs/screenshot*.png` |
+| FR-32 | Le cadran affiche la légende d'axes (YAW ←→ · PITCH ↑↓), un anneau de zone morte et le trait de roulis | capture |
+
+### NFR mis à jour (0.3.0)
+
+| ID | Cible |
+|---|---|
+| NFR-01 | Latence de bout en bout < 45 ms visée ; l'extrapolation 120 Hz compense jusqu'à 75 ms d'âge |
+| NFR-02 | Jitter au repos < 0,1° RMS avec Fluidité 40 % par défaut |
+| NFR-03 | Réponse à un échelon : 90 % en < 100 ms à Fluidité 40 % (One-Euro retuné) |
+| NFR-11 | Sortie 120 Hz avec gigue de cadence < 2 ms (période 8,33 ms) |

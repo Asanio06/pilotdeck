@@ -63,9 +63,10 @@ class OneEuroFilter:
 def smoothing_params(smoothing: float) -> tuple[float, float]:
     """(min_cutoff, beta) depuis le slider 0..100."""
     s = max(0.0, min(100.0, float(smoothing))) / 100.0
-    # 0 -> 3.2 Hz / beta 0.12 ; 100 -> 0.35 Hz / beta 0.015
-    min_cutoff = 3.2 * (0.35 / 3.2) ** s
-    beta = 0.12 * (0.015 / 0.12) ** s
+    # 0 -> 8 Hz / beta 0.40 (très réactif) ; 100 -> 0.45 Hz / beta 0.03 (très lisse)
+    # Rappel : cutoff = min_cutoff + beta * |vitesse| => beta élevé = quasi pas de retard en mouvement.
+    min_cutoff = 8.0 * (0.45 / 8.0) ** s
+    beta = 0.40 * (0.03 / 0.40) ** s
     return min_cutoff, beta
 
 

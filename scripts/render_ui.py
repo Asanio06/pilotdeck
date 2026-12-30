@@ -16,6 +16,9 @@ class FakeCamera:
     def __init__(self):
         self.img = cv2.imread("assets/sample/portrait.jpg")
         self.img = cv2.resize(self.img, (1280, 720))
+        import numpy as _np
+        # flou volontaire : la capture de doc ne doit pas exhiber le portrait d'exemple
+        self.img = cv2.GaussianBlur(self.img, (0, 0), 14)
 
     def status(self):
         return {"opened": True, "error": "", "width": 1280, "height": 720, "fps": 60.0,
@@ -69,6 +72,7 @@ def main():
     app.processEvents()
     win.grab().save("/tmp/pilotdeck_wiz1.png")
     win._wizard.stack.setCurrentIndex(1)
+    win._wizard._update_nav()
     app.processEvents()
     win._wizard._update_light()
     app.processEvents()

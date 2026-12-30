@@ -9,7 +9,7 @@ from dataclasses import dataclass
 
 from .core.filters import PoseSmoother, RateMeter
 from .core.mapping import MapParams, map_pose
-from .core.pose import Pose
+from .core.pose import Pose, clamp
 from .core.state import TrackingFSM, TrackingState
 
 
@@ -20,6 +20,7 @@ class PipelineOutput:
     state: str                # "tracking" | "uncertain" | "lost" | "paused"
     has_face: bool
     jitter: float             # écart-type (deg) sur les 60 derniers échantillons, 0 si inconnu
+    vel: Pose = Pose()        # vitesse estimée de la pose finale (degrés/s, mm/s)
 
 
 class Pipeline:
@@ -40,6 +41,8 @@ class Pipeline:
         self._history: list[float] = []
         self.meter = RateMeter()
         self._last_has_face = False
+        self._vel = Pose()
+        self._vel_prev: Pose | None = None
 
     # ------------------------------------------------------------------ API
     def recenter(self) -> None:
@@ -57,6 +60,8 @@ class Pipeline:
         self._recenter_pending = False
         self.smoother.reset()
         self.fsm.reset()
+        self._vel = Pose()
+        self._vel_prev = None
 
     def update_settings(self, settings) -> None:
         self.settings = settings
@@ -69,7 +74,10 @@ class Pipeline:
 
         if self.paused:
             self._last_has_face = False
-            return PipelineOutput(out=Pose(), rel=Pose(), state="paused", has_face=False, jitter=0.0)
+            self._vel = Pose()
+            self._vel_prev = None
+            return PipelineOutput(out=Pose(), rel=Pose(), state="paused", has_face=False,
+                                  jitter=0.0, vel=Pose())
 
         state = self.fsm.update(sample is not None, now)
         if self.fsm.last_event == "regained":
@@ -83,6 +91,8 @@ class Pipeline:
                 self._recenter_pending = False
                 self._neutral_buf.clear()
                 self._blend = Pose()
+                self._vel = Pose()
+                self._vel_prev = None
 
             if self.neutral is None:
                 # auto-neutre : moyenne des premiers échantillons stables
@@ -98,8 +108,11 @@ class Pipeline:
                     self._regain_pending = False
                     self._blend = Pose()
                     self._last_out = Pose()
+                    self._vel = Pose()
+                    self._vel_prev = None
                 out_zero = PipelineOutput(
-                    out=Pose(), rel=Pose(), state="tracking", has_face=True, jitter=self._jitter()
+                    out=Pose(), rel=Pose(), state="tracking", has_face=True,
+                    jitter=self._jitter(), vel=Pose()
                 )
                 self._last_has_face = True
                 self.meter.tick(now)
@@ -120,17 +133,36 @@ class Pipeline:
                     self._blend = Pose()
 
             out = mapped.plus(self._blend)
+
+            # vitesse estimée de la sortie (pour l'extrapolation à 120 Hz côté Engine)
+            if self._vel_prev is not None and dt > 0.0:
+                raw_vel = out.shifted(self._vel_prev).scaled(1.0 / dt)
+                self._vel = self._vel.scaled(0.60).plus(raw_vel.scaled(0.40))
+                self._vel = Pose(
+                    clamp(self._vel.yaw, -720.0, 720.0),
+                    clamp(self._vel.pitch, -720.0, 720.0),
+                    clamp(self._vel.roll, -720.0, 720.0),
+                    clamp(self._vel.x, -2500.0, 2500.0),
+                    clamp(self._vel.y, -2500.0, 2500.0),
+                    clamp(self._vel.z, -2500.0, 2500.0),
+                )
+            else:
+                self._vel = Pose()
+            self._vel_prev = out
+
             self._last_out = out
             self._push_jitter(rel.yaw)
             self._last_has_face = True
             self.meter.tick(now)
             return PipelineOutput(out=out, rel=rel, state="tracking", has_face=True,
-                                  jitter=self._jitter())
+                                  jitter=self._jitter(), vel=self._vel)
 
         # visage perdu / incertain : on gèle la dernière pose (pas de saut)
         self._last_has_face = False
+        self._vel = Pose()
+        self._vel_prev = None
         return PipelineOutput(out=self._last_out, rel=Pose(), state=state.value,
-                              has_face=False, jitter=self._jitter())
+                              has_face=False, jitter=self._jitter(), vel=Pose())
 
     # --------------------------------------------------------------- interne
     def _push_jitter(self, value: float) -> None:

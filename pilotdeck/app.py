@@ -1,4 +1,12 @@
-"""Moteur temps réel : caméra -> landmarker -> pipeline -> FreeTrack, + hook NPClient."""
+"""Moteur temps réel : caméra -> landmarker -> pipeline -> FreeTrack (sortie 120 Hz) + hook NPClient.
+
+Deux threads :
+  * ``_run`` (traitement) : lit la dernière image, estime la pose, la lisse/mappe et publie
+    la pose + sa vitesse dans un « slot » atomique.
+  * ``_writer_loop`` (sortie) : cadence fixe 120 Hz indépendante de la caméra ; extrapole la
+    pose publiée de ``age`` secondes (plafonné) pour compenser la latence, puis écrit dans
+    FT_SharedMem. Une cadence fixe évite les micro-saccades quand la caméra est à 30/60 ips.
+"""
 
 from __future__ import annotations
 
@@ -10,15 +18,20 @@ from typing import Optional
 import cv2
 
 from .camera import CameraStream, Frame
-from .core.pose import Pose
+from .core.pose import Pose, extrapolate
 from .output.freetrack import NullWriter, make_writer
 from .output.hook import HookManager
 from .pipeline import Pipeline
 from .pose.landmarker import HeadLandmarker
 
+WRITE_HZ = 120.0
+EXTRAPOLATION_HORIZON = 0.075   # secondes : au-delà on ne prédit plus (pose figée)
+EXTRAPOLATION_MAX_AGE = 0.10    # au-delà, l'échantillon est trop vieux : pas d'extrapolation
+PROC_MAX_WIDTH = 640            # largeur max de l'image envoyée à MediaPipe
+
 
 class Engine:
-    """Boucle de traitement (thread) + état publié pour l'UI."""
+    """Boucle de traitement + boucle de sortie + état publié pour l'UI."""
 
     def __init__(self, settings, model_path: str | Path, bridge_source_dir: str | Path):
         self.settings = settings
@@ -38,8 +51,14 @@ class Engine:
 
         self._stop_evt = threading.Event()
         self._thread: Optional[threading.Thread] = None
+        self._writer_stop = threading.Event()
+        self._wthread: Optional[threading.Thread] = None
         self._recenter_req = threading.Event()
         self._pause_req = threading.Event()
+
+        # slot atomique : (pose, vitesse, timestamp, paused, cam_w, cam_h)
+        self._slot_lock = threading.Lock()
+        self._slot: tuple = (Pose(), Pose(), 0.0, False, 1280, 720)
 
         self._status_lock = threading.Lock()
         self._status: dict = {
@@ -67,14 +86,21 @@ class Engine:
             with self._status_lock:
                 self._status["error"] = f"hook: {exc}"
         self.camera.start()
+
+        self._wthread = threading.Thread(target=self._writer_loop, daemon=True,
+                                         name="PilotDeckOutput")
+        self._wthread.start()
         self._thread = threading.Thread(target=self._run, daemon=True, name="PilotDeckEngine")
         self._thread.start()
 
     def stop(self) -> None:
         self._stop_evt.set()
         self.camera.stop()
+        self._writer_stop.set()
         if self._thread is not None:
             self._thread.join(timeout=2.0)
+        if self._wthread is not None:
+            self._wthread.join(timeout=1.0)
         try:
             self.hook.restore()
         except Exception:
@@ -122,6 +148,28 @@ class Engine:
         with self._status_lock:
             return dict(self._status)
 
+    # ------------------------------------------------------------- sortie 120 Hz
+    def _writer_loop(self) -> None:  # pragma: no cover - temps réel
+        period = 1.0 / WRITE_HZ
+        while not self._writer_stop.is_set():
+            t0 = time.monotonic()
+            with self._slot_lock:
+                pose, vel, ts, paused, cw, ch = self._slot
+            try:
+                if paused:
+                    self.writer.write(Pose(), cam=(cw, ch))
+                else:
+                    age = t0 - ts
+                    if 0.0 < age <= EXTRAPOLATION_MAX_AGE:
+                        pose = extrapolate(pose, vel, age, EXTRAPOLATION_HORIZON)
+                    self.writer.write(pose, cam=(cw, ch))
+            except Exception as exc:
+                with self._status_lock:
+                    self._status["error"] = f"write: {exc}"
+            rest = period - (time.monotonic() - t0)
+            if rest > 0.0:
+                self._writer_stop.wait(rest)
+
     # ------------------------------------------------------------------ boucle
     def _run(self) -> None:  # pragma: no cover - temps réel / matériel
         try:
@@ -151,7 +199,15 @@ class Engine:
 
             t0 = time.monotonic()
             try:
-                rgb = cv2.cvtColor(frame.image, cv2.COLOR_BGR2RGB)
+                img = frame.image
+                h, w = img.shape[:2]
+                if w > 800:   # MediaPipe redimensionne de toute façon : on réduit avant cvtColor
+                    proc = cv2.resize(img, (PROC_MAX_WIDTH,
+                                            max(1, int(round(h * PROC_MAX_WIDTH / w)))),
+                                      interpolation=cv2.INTER_AREA)
+                else:
+                    proc = img
+                rgb = cv2.cvtColor(proc, cv2.COLOR_BGR2RGB)
                 pose = self.landmarker.detect(rgb, int(frame.ts * 1000.0))
             except Exception as exc:
                 with self._status_lock:
@@ -160,12 +216,12 @@ class Engine:
                 continue
             t1 = time.monotonic()
 
-            out = self.pipeline.process(pose, t1)
-            try:
-                self.writer.write(out.out, cam=(frame.image.shape[1], frame.image.shape[0]))
-            except Exception as exc:
-                with self._status_lock:
-                    self._status["error"] = f"write: {exc}"
+            # L'image a été capturée à frame.ts : la pose y correspond. On horodate le pipeline
+            # avec ce temps pour que l'âge utilisé par l'extrapolation couvre l'inférence.
+            t_sample = min(frame.ts, t1)
+            out = self.pipeline.process(pose, t_sample)
+            with self._slot_lock:
+                self._slot = (out.out, out.vel, t_sample, out.state == "paused", w, h)
 
             inf_ms = (t1 - t0) * 1000.0
             inf_ema = inf_ms if inf_ema == 0.0 else inf_ema * 0.9 + inf_ms * 0.1
@@ -192,4 +248,4 @@ class Engine:
                 })
 
 
-__all__ = ["Engine", "Pose", "NullWriter"]
+__all__ = ["Engine", "Pose", "NullWriter", "WRITE_HZ"]

@@ -138,3 +138,39 @@ seuils 62 / 215) → position de vol (pose neutre capturée). `wizard_done` pers
 - MediaPipe Face Landmarker (Apache-2.0)
 - SimConnect_CameraSetRelative6DOF obsolète : devsupport.flightsimulator.com/t/14057
 - Camera API 2024 (bêta, caméra add-on) : docs.flightsimulator.com/msfs2024/.../camera-api/
+
+
+## 8. Boucle de sortie 120 Hz et extrapolation (0.3.0)
+
+```
+_run (traitement)                         _writer_loop (sortie)
+  frame (capture t=ts) ──► MediaPipe          toutes les 8,33 ms :
+       │                                          lire slot (pose, vel, ts, paused)
+       ▼                                          age = now - ts
+  pipeline.process(pose, ts)  ──► slot           pose' = extrapolate(pose, vel, age, 75 ms)
+   (One-Euro, mapping, vitesse)                  writer.write(pose')   // FT_SharedMem
+```
+
+- Le pipeline est horodaté au **temps de capture** de l'image (`frame.ts`) : la pose produite
+  décrit la tête à cet instant, même si l'inférence a pris 5–30 ms.
+- La vitesse est estimée sur la pose mappée (différences amorties 0,6/0,4, bornes ±720°/s et
+  ±2500 mm/s) et stockée dans le slot avec la pose.
+- Le thread de sortie lit le slot à 120 Hz et ajoute `vel × min(age, 75 ms)` ; si l'échantillon
+  est trop vieux (> 100 ms, caméra morte) il écrit la pose figée. Un seul écrivain.
+- En pause : le thread écrit la pose nulle (MSFS retire le tracking → vue recentrée).
+- Résultat : plus de saccades dues au 30/60 ips de la caméra, et une latence perçue réduite
+  sans augmenter le jitter (l'extrapolation est nulle au repos car la vitesse estimée ≈ 0).
+
+## 9. Raccourcis rebindables (0.3.0)
+
+- `HotkeyManager` possède le `HotkeyListener` courant : `update(bindings)` arrête le thread
+  (`PostThreadMessage(WM_QUIT)` + join), ré-enregistre les `RegisterHotKey` et redémarre.
+- `KeyCaptureDialog` capture une touche (mapping Qt → noms `VK_CODES`) ; Échap annule.
+- En cas de doublon, les deux actions échangent leurs touches ; `settings.json` persiste.
+- Limite : les boutons joystick (HID) restent en roadmap (issue dédiée).
+
+## 10. Thème (0.3.0)
+
+`ui/theme.py` : palette papier/encre/orange + QSS (Template). Contrastes calculés :
+encre sur carte 15,4:1 ; textes secondaires 4,8:1 ; accent texte #B9420A 5,5:1 ; blanc sur
+bouton primaire #B9420A 5,5:1. Les widgets peints (cadran, logo, toggles) lisent `COLORS`.

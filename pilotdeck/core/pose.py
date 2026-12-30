@@ -74,6 +74,21 @@ def clamp(value: float, low: float, high: float) -> float:
     return value
 
 
+def extrapolate(pose: Pose, vel: "Pose", age: float, horizon: float = 0.07) -> Pose:
+    """Pose prédite à `age` secondes plus tard, plafonnée à `horizon` (compense la latence)."""
+    if age <= 0.0 or horizon <= 0.0:
+        return pose
+    k = min(age, horizon)
+    return Pose(
+        pose.yaw + vel.yaw * k,
+        pose.pitch + vel.pitch * k,
+        pose.roll + vel.roll * k,
+        pose.x + vel.x * k,
+        pose.y + vel.y * k,
+        pose.z + vel.z * k,
+    )
+
+
 def wrap_angle_deg(angle: float) -> float:
     """Ramène un angle dans ]-180, 180]."""
     a = math.fmod(angle + 180.0, 360.0)
@@ -86,4 +101,4 @@ def deg2rad(deg: float) -> float:
     return deg * math.pi / 180.0
 
 
-__all__ = ["Pose", "clamp", "wrap_angle_deg", "deg2rad", "replace"]
+__all__ = ["Pose", "clamp", "wrap_angle_deg", "deg2rad", "replace", "extrapolate"]

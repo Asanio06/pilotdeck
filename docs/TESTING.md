@@ -2,10 +2,10 @@
 
 ## Automatisé (à chaque push, CI GitHub Actions)
 
-### Linux (`pytest`, 30 tests)
+### Linux (`pytest`, 33 tests)
 - `tests/test_core.py` : Pose, One-Euro, paramètres de fluidité, FSM de suivi,
   deadzone, limite douce, mapping, pipeline (auto-neutre, échelon, perte de visage,
-  pause/reprise sans saut, recentrage).
+  pause/reprise sans saut, recentrage, **vitesse estimée**, **extrapolation plafonnée**).
 - `tests/test_protocol.py` : layout `FTHeap` (108 octets, offsets exacts), conversion
   deg→rad/mm + clamps, `matrix_to_pose` (identité, signes lacet/tangage/roulis).
 - `tests/test_integration.py` : config JSON (aller-retour, fichier corrompu, clés inconnues),
@@ -51,3 +51,21 @@
 | Latence ressentie | < 100 ms | |
 | CPU PilotDeck | < 15 % d'un cœur | |
 | Taille zip | < 400 Mo | |
+
+## Scripts de vérification UI (hors pytest, Qt offscreen)
+
+- `scripts/render_ui.py` : rend la fenêtre + l'assistant en PNG (moteur factice) pour relire le design.
+- Audits ponctuels : aucun texte tronqué (`sizeHint` vs largeur), ratios de contraste WCAG,
+  géométrie des cartes, capture clavier (`KeyCaptureDialog` F8/Échap/invalide),
+  interrupteurs d'inversion (clic → `settings.invert_*`), navigation de l'assistant.
+
+## Ajouts 0.3.0 à la recette manuelle
+
+- [ ] Mode Avancé : cocher « Inverser Yaw » → la vue part dans l'autre sens immédiatement
+      (sans redémarrer). Idem Pitch/Roll/X/Y/Z.
+- [ ] Carte Raccourcis : cliquer F9 → appuyer sur F8 → le libellé devient F8 et F8 recentre
+      dans MSFS. Rebinder Pause sur une autre touche, vérifier l'échange si doublon.
+- [ ] Fluidité 20 % vs 80 % : nette différence de réactivité ; à 40 % (défaut) pas de traînée.
+- [ ] Caméra : lire « Caméra 1280×720 · 60 ips » dans le bandeau (sinon l'app est retombée
+      sur 640×480@60 ou 720p@30 — le noter).
+- [ ] Statistiques : Inférence < 15 ms et ips ≥ 50 sur le PC cible.

@@ -9,7 +9,7 @@ import pytest
 from pilotdeck.config import Settings
 from pilotdeck.core.filters import OneEuroFilter, PoseSmoother, smoothing_params
 from pilotdeck.core.mapping import MapParams, apply_deadzone, map_axis, map_pose, soft_limit
-from pilotdeck.core.pose import Pose, clamp, wrap_angle_deg
+from pilotdeck.core.pose import Pose, clamp, extrapolate, wrap_angle_deg
 from pilotdeck.core.state import TrackingFSM, TrackingState
 
 
@@ -199,3 +199,49 @@ def test_pipeline_recenter():
     _, t = _run(p, Pose(yaw=12), 60, t)
     out, _ = _run(p, Pose(yaw=12), 5, t)
     assert 1.5 < out.out.yaw < 6.0
+
+
+# ----------------------------------------------------------- latence / vitesse
+def test_extrapolate_linear_and_clamped():
+    p = Pose(yaw=10, pitch=0, roll=0, x=0, y=0, z=0)
+    v = Pose(yaw=100, pitch=-50, roll=0, x=0, y=0, z=0)
+    out = extrapolate(p, v, 0.05, horizon=0.07)
+    assert out.yaw == pytest.approx(15.0)
+    assert out.pitch == pytest.approx(-2.5)
+    out = extrapolate(p, v, 0.5, horizon=0.07)   # age > horizon -> plafonné
+    assert out.yaw == pytest.approx(17.0)
+    assert extrapolate(p, v, 0.0) == p
+    assert extrapolate(p, Pose(), 0.05) == p
+
+
+def test_pipeline_velocity_positive_in_motion_and_zero_at_rest():
+    from pilotdeck.pipeline import Pipeline
+    s = Settings(smoothing=40, sensitivity=2.0, deadzone_deg=0.0)
+    p = Pipeline(s)
+    out, t = _run(p, Pose(yaw=0), 15, 10.0)
+    assert out.vel.yaw == pytest.approx(0.0, abs=1e-6)
+    # montée de 1°/échantillon à 60 Hz => 60°/s physiques => 120°/s en sortie (gain 2)
+    out = None
+    for i in range(1, 31):
+        t += 1 / 60
+        out = p.process(Pose(yaw=0.5 * i), t)
+    assert out.vel.yaw > 40.0
+    # puis immobile : la vitesse retombe
+    for _ in range(90):
+        t += 1 / 60
+        out = p.process(Pose(yaw=15.0), t)
+    assert abs(out.vel.yaw) < 5.0
+
+
+def test_pipeline_velocity_zero_when_lost():
+    from pilotdeck.pipeline import Pipeline
+    s = Settings(smoothing=40, sensitivity=2.0, deadzone_deg=0.0)
+    p = Pipeline(s)
+    pose = Pose(yaw=0)
+    _, t = _run(p, pose, 15, 5.0)
+    for i in range(1, 20):
+        t += 1 / 60
+        p.process(Pose(yaw=0.5 * i), t)
+    t += 1 / 60
+    out = p.process(None, t)
+    assert out.vel == Pose()

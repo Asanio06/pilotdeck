@@ -32,7 +32,7 @@ class Settings:
     camera_fps: int = 60
 
     # réglages « simples »
-    smoothing: float = 55.0          # 0..100 (fluide -> lisse)
+    smoothing: float = 40.0          # 0..100 (réactif -> lisse)
     deadzone_deg: float = 1.5
     sensitivity: float = 2.6         # gain yaw (pitch = 0.8x)
 

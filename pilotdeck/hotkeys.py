@@ -76,4 +76,33 @@ class HotkeyListener(threading.Thread):
             ctypes.WinDLL("user32").PostThreadMessageW(self._thread_id, self.WM_QUIT, 0, 0)
 
 
-__all__ = ["HotkeyListener", "VK_CODES"]
+class HotkeyManager:
+    """Possède le listener courant ; permet de rebinder à chaud (stop -> update -> start)."""
+
+    def __init__(self, bindings: dict[str, str], callback: Callable[[str], None]):
+        self.bindings = dict(bindings)
+        self.callback = callback
+        self._listener: Optional[HotkeyListener] = None
+
+    def start(self) -> None:
+        if os.name != "nt":
+            return
+        self.stop()
+        self._listener = HotkeyListener(self.bindings, self.callback)
+        self._listener.start()
+
+    def stop(self) -> None:
+        if self._listener is not None:
+            try:
+                self._listener.stop()
+                self._listener.join(timeout=0.6)
+            except Exception:
+                pass
+            self._listener = None
+
+    def update(self, bindings: dict[str, str]) -> None:
+        self.bindings = dict(bindings)
+        self.start()
+
+
+__all__ = ["HotkeyListener", "HotkeyManager", "VK_CODES"]

@@ -3,6 +3,48 @@
 Le format suit [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) et
 [SemVer](https://semver.org/lang/fr/).
 
+## [0.3.0] — 2026-12-31
+
+Retour du premier test Windows (Brio 4K + MSFS 2024) : l'app se lançait, mais les
+« inverser » ne faisaient rien, la vue avait de la latence et le look ressemblait
+trop aux autres trackers. Cette version corrige les trois.
+
+### Corrigé
+- **Inversion par axe** : les interrupteurs du mode Avancé ne mettaient jamais à jour les
+  réglages (`clicked(bool)` → `Signal.emit()` sans argument → `TypeError` avalé par Qt) ;
+  correction de la connexion de signal + clic sur le libellé. Testé par script.
+- **Assistant** : l'étape affichée et les boutons Retour/« Calibrer et terminer » ne se
+  mettaient pas à jour au changement de page (`_update_nav` manquant dans `_next`/`_back`).
+- **Latence** : voir « Performances ».
+
+### Performances (latence & fluidité)
+- **Sortie 120 Hz** découplée de la caméra : thread dédié qui extrapole la pose publiée
+  (vitesse estimée, plafond 75 ms) et écrit `FT_SharedMem` à cadence fixe — plus de
+  micro-saccades quand la caméra tourne à 30/60 ips, et compensation d'une partie du retard.
+- **Horodatage capture** : le pipeline raisonne à `frame.ts` (et non à la fin de l'inférence)
+  → l'âge extrapolé couvre l'inférence, les vitesses sont justes même à 30 ips.
+- **One-Euro retuné** (moins de retard par défaut) : Fluidité 0 → 8 Hz/β 0.40, 100 → 0.45 Hz/β 0.03 ;
+  défaut 40 % au lieu de 55 %. Les valeurs sont réparties de façon plus linéaire.
+- **Caméra** : négociation MJPG 1280×720@60 puis essais successifs (640×480@60, 720p@30…)
+  avec mesure réelle des ips, garde du meilleur format ; réduction à 640 px avant MediaPipe.
+- **Extrapolation** dans `core/pose.extrapolate()` (testée).
+
+### Interface
+- **Nouveau thème clair « papier & encre »** (fond papier chaud, cartes blanches, encre,
+  accent orange signal, typographie tabulaire) — volontairement distinct des UIs sombres néon.
+- Contraste retravaillé (WCAG) : encre 15:1, textes secondaires ≥ 4.5:1, accents foncés
+  pour le texte, bouton primaire #B9420A / blanc.
+- **Cadran** : légende d'axes (YAW ←→ · PITCH ↑↓), anneau de zone morte, repère de roulis.
+- Nouvelle ligne « Écart au neutre » (lacet/tangage) pour distinguer le capteur du rendu.
+- **Raccourcis rebindables** : carte « Raccourcis » — cliquer sur F9/F10 ouvre une capture
+  de touche (F1–F12, Inser, Suppr, Début, Fin, Page↑↓, Pause) ; gestion des doublons par
+  échange ; `HotkeyManager` relance le listener global à chaud ; réglage persisté.
+- Interrupteurs plus grands et contrastés, état actif visible.
+
+### Qualité
+- 33 tests (extrapolation, vitesse, non-régression pipeline), auto-test 15/15.
+- Docs mises à jour (SPEC, ARCHITECTURE, TESTING, README, captures).
+
 ## [0.2.0] — 2026-12-30
 
 Première version utilisable.
@@ -29,3 +71,4 @@ Première version utilisable.
 - Testé en vol uniquement sur Windows avec une webcam réelle ; la CI valide le reste.
 
 [0.2.0]: https://github.com/Asanio06/pilotdeck/releases/tag/v0.2.0
+[0.3.0]: https://github.com/Asanio06/pilotdeck/releases/tag/v0.3.0

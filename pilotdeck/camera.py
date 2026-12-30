@@ -119,37 +119,90 @@ class CameraStream(threading.Thread):
         return (len(recent) - 1) / span if span > 0 else 0.0
 
     # --------------------------------------------------------------- interne
+    @staticmethod
+    def _apply(cap, w: int, h: int, fps: int) -> None:
+        cap.set(cv2.CAP_PROP_FOURCC, cv2.VideoWriter_fourcc(*"MJPG"))
+        cap.set(cv2.CAP_PROP_BUFFERSIZE, 1)
+        cap.set(cv2.CAP_PROP_FRAME_WIDTH, w)
+        cap.set(cv2.CAP_PROP_FRAME_HEIGHT, h)
+        cap.set(cv2.CAP_PROP_FPS, fps)
+
+    def _configs(self) -> list[tuple[int, int, int]]:
+        out: list[tuple[int, int, int]] = []
+        for cfg in ((self.width, self.height, self.fps), (1280, 720, 60), (640, 480, 60),
+                    (1280, 720, 30), (640, 480, 30)):
+            if cfg not in out:
+                out.append(cfg)
+        return out
+
     def _open(self) -> Optional[cv2.VideoCapture]:
+        """Essaie backends × formats, mesure les ips réels, garde le meilleur.
+
+        Accepte dès que le 1er format atteint ~80 % de la cible (60 -> 48 ips) ; sinon explore
+        (640×480@60, 720p@30…) pour éviter un 720p@30 par défaut qui ajouterait de la latence.
+        """
         last_err = ""
+        best: Optional[tuple[float, int, tuple[int, int, int]]] = None  # (fps, backend, cfg)
         for backend in _backends():
-            cap = cv2.VideoCapture(self.index, backend)
-            if not cap.isOpened():
-                last_err = f"caméra {self.index} impossible à ouvrir ({_backend_name(backend)})"
-                cap.release()
-                continue
-            try:
-                cap.set(cv2.CAP_PROP_FOURCC, cv2.VideoWriter_fourcc(*"MJPG"))
-                cap.set(cv2.CAP_PROP_BUFFERSIZE, 1)
-                cap.set(cv2.CAP_PROP_FRAME_WIDTH, self.width)
-                cap.set(cv2.CAP_PROP_FRAME_HEIGHT, self.height)
-                cap.set(cv2.CAP_PROP_FPS, self.fps)
-                ok, frame = cap.read()
-                if not ok or frame is None:
-                    last_err = f"caméra {self.index} ouverte mais aucune image ({_backend_name(backend)})"
+            for (w, h, fps) in self._configs():
+                cap = cv2.VideoCapture(self.index, backend)
+                if not cap.isOpened():
+                    last_err = f"caméra {self.index} impossible à ouvrir ({_backend_name(backend)})"
                     cap.release()
                     continue
-            except Exception as exc:  # pragma: no cover - dépend du matériel
-                last_err = str(exc)
+                try:
+                    self._apply(cap, w, h, fps)
+                    ok, frame = cap.read()
+                    if not ok or frame is None:
+                        last_err = (f"caméra {self.index} ouverte mais aucune image "
+                                    f"({_backend_name(backend)})")
+                        cap.release()
+                        continue
+                    t0 = time.monotonic()
+                    n = 0
+                    while n < 18 and time.monotonic() - t0 < 0.5:
+                        ok2, _f = cap.read()
+                        if not ok2:
+                            break
+                        n += 1
+                    elapsed = time.monotonic() - t0
+                    fps_est = n / elapsed if elapsed > 0.05 else 0.0
+                except Exception as exc:  # pragma: no cover - dépend du matériel
+                    last_err = str(exc)
+                    cap.release()
+                    continue
+                aw = int(cap.get(cv2.CAP_PROP_FRAME_WIDTH))
+                ah = int(cap.get(cv2.CAP_PROP_FRAME_HEIGHT))
+                af = float(cap.get(cv2.CAP_PROP_FPS) or 0.0)
+                target = fps if fps <= 30 else min(fps * 0.8, 50.0)
+                if fps_est >= target or fps <= 30:
+                    with self._lock:
+                        self._actual = {"width": aw, "height": ah, "fps": af,
+                                        "backend": _backend_name(backend)}
+                        self._error = ""
+                    return cap
+                if best is None or fps_est > best[0]:
+                    best = (fps_est, backend, (w, h, fps))
                 cap.release()
-                continue
-            w = int(cap.get(cv2.CAP_PROP_FRAME_WIDTH))
-            h = int(cap.get(cv2.CAP_PROP_FRAME_HEIGHT))
-            f = float(cap.get(cv2.CAP_PROP_FPS) or 0.0)
-            with self._lock:
-                self._actual = {"width": w, "height": h, "fps": f,
-                                "backend": _backend_name(backend)}
-                self._error = ""
-            return cap
+
+        if best is not None:   # aucun format n'atteint la cible : on rouvre le meilleur
+            _fps_est, backend, (w, h, fps) = best
+            cap = cv2.VideoCapture(self.index, backend)
+            if cap.isOpened():
+                try:
+                    self._apply(cap, w, h, fps)
+                    ok, _ = cap.read()
+                except Exception:
+                    ok = False
+                if ok:
+                    with self._lock:
+                        self._actual = {"width": int(cap.get(cv2.CAP_PROP_FRAME_WIDTH)),
+                                        "height": int(cap.get(cv2.CAP_PROP_FRAME_HEIGHT)),
+                                        "fps": float(cap.get(cv2.CAP_PROP_FPS) or 0.0),
+                                        "backend": _backend_name(backend)}
+                        self._error = ""
+                    return cap
+            cap.release()
         with self._lock:
             self._error = last_err or "aucune caméra"
         return None

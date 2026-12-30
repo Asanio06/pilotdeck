@@ -17,8 +17,8 @@ from .. import __version__
 from ..config import Settings
 from ..resources import bridge_source_dir, icon_path, model_path
 from .theme import COLORS, build_qss
-from .widgets import (CameraPreview, Card, GradientRoot, HeadDial, LogoMark, SliderRow,
-                      StatusChip, ToggleCell, make_font, make_label)
+from .widgets import (CameraPreview, Card, GradientRoot, HeadDial, HotkeyRow, LogoMark,
+                      SliderRow, StatusChip, ToggleCell, make_font, make_label)
 
 
 # --------------------------------------------------------------------------- main
@@ -31,6 +31,7 @@ class MainWindow(GradientRoot):
         self.resize(1180, 820)
         self.setMinimumSize(1100, 780)
         self._wizard: SetupWizard | None = None
+        self.hotkey_manager = None
         self._tick_n = 0
 
         self._save_timer = QTimer(self)
@@ -88,6 +89,7 @@ class MainWindow(GradientRoot):
         pose_row.setSpacing(14)
         self.dial = HeadDial()
         self.dial.setFixedSize(252, 252)
+        self.dial.deadzone_deg = float(self.settings.deadzone_deg)
         pose_row.addWidget(self.dial)
 
         nums = QVBoxLayout()
@@ -112,6 +114,9 @@ class MainWindow(GradientRoot):
         small_row.addWidget(box)
         small_row.addStretch(1)
         nums.addLayout(small_row)
+        self.lbl_rel = make_label("Tête : lacet +0.0° · tangage +0.0° · roulis +0.0°", size=12,
+                                  color=COLORS["MUTED"], mono=True)
+        nums.addWidget(self.lbl_rel)
         nums.addStretch(1)
         self.lbl_stats = make_label("Jitter —  ·  Inférence —  ·  — ips", size=11,
                                     color=COLORS["FAINT"], mono=True)
@@ -158,8 +163,8 @@ class MainWindow(GradientRoot):
         grid = QGridLayout()
         grid.setHorizontalSpacing(16)
         grid.setVerticalSpacing(10)
-        keys = [("yaw", "Inverser lacet"), ("pitch", "Inverser tangage"),
-                ("roll", "Inverser roulis"), ("x", "Inverser X"),
+        keys = [("yaw", "Inverser Yaw"), ("pitch", "Inverser Pitch"),
+                ("roll", "Inverser Roll"), ("x", "Inverser X"),
                 ("y", "Inverser Y"), ("z", "Inverser Z")]
         self.toggles: dict[str, ToggleCell] = {}
         for i, (key, label) in enumerate(keys):
@@ -175,17 +180,20 @@ class MainWindow(GradientRoot):
         adv.add(self.sl_trans)
         right.addWidget(adv)
 
-        tips = Card("Conseils")
-        for line in (
-            "Lancez PilotDeck, puis MSFS. Dans MSFS : Settings → Controls → binder "
-            "EYE/HEAD TRACKING TOGGLE.",
-            "Le pont TrackIR est retiré proprement à la fermeture de PilotDeck.",
-            "Après un changement de caméra ou de version, redémarrez MSFS.",
-        ):
-            lbl = make_label("•  " + line, size=12, color=COLORS["MUTED"])
-            lbl.setWordWrap(True)
-            tips.add(lbl)
-        right.addWidget(tips, 1)
+        keys = Card("Raccourcis")
+        self.key_recenter = HotkeyRow("Recentrer", s.hotkey_recenter)
+        self.key_pause = HotkeyRow("Pause / reprise", s.hotkey_pause)
+        self.key_recenter.clicked.connect(lambda: self._capture_key("recenter"))
+        self.key_pause.clicked.connect(lambda: self._capture_key("pause"))
+        keys.add(self.key_recenter)
+        keys.add(self.key_pause)
+        khint = make_label(
+            "Cliquez sur une touche pour la changer (F1–F12, Inser, Fin, Page↑↓, Pause). "
+            "Actives même dans MSFS. Lancez PilotDeck avant le sim ; redémarrez MSFS après "
+            "un changement de caméra.", size=12, color=COLORS["FAINT"])
+        khint.setWordWrap(True)
+        keys.add(khint)
+        right.addWidget(keys, 1)
 
         # ---- pied
         foot = QHBoxLayout()
@@ -255,6 +263,8 @@ class MainWindow(GradientRoot):
 
     def _on_dead(self, value: float) -> None:
         self.settings.deadzone_deg = float(value)
+        self.dial.deadzone_deg = float(value)
+        self.dial.update()
         self._schedule_save()
 
     def _on_trans(self, value: float) -> None:
@@ -264,6 +274,35 @@ class MainWindow(GradientRoot):
     def _on_invert(self, key: str, checked: bool) -> None:
         setattr(self.settings, f"invert_{key}", bool(checked))
         self._schedule_save()
+
+    # ---------------------------------------------------------- raccourcis
+    def _hotkey_button(self, action: str) -> HotkeyRow:
+        return self.key_recenter if action == "recenter" else self.key_pause
+
+    def _apply_hotkeys(self) -> None:
+        if self.hotkey_manager is not None:
+            self.hotkey_manager.update({
+                "recenter": str(self.settings.hotkey_recenter),
+                "pause": str(self.settings.hotkey_pause),
+            })
+
+    def _capture_key(self, action: str) -> None:
+        attr = f"hotkey_{action}"
+        current = str(getattr(self.settings, attr))
+        title = "Recentrer" if action == "recenter" else "Pause / reprise"
+        dlg = KeyCaptureDialog(self, title, current)
+        if dlg.exec() != QDialog.DialogCode.Accepted or not dlg.key:
+            return
+        key = dlg.key
+        other_action = "pause" if action == "recenter" else "recenter"
+        other_attr = f"hotkey_{other_action}"
+        if str(getattr(self.settings, other_attr)) == key:
+            setattr(self.settings, other_attr, current)   # échange les deux touches
+            self._hotkey_button(other_action).set_key(current)
+        setattr(self.settings, attr, key)
+        self._hotkey_button(action).set_key(key)
+        self._schedule_save()
+        self._apply_hotkeys()
 
     def on_hotkey(self, action: str) -> None:
         if action == "recenter":
@@ -283,6 +322,9 @@ class MainWindow(GradientRoot):
         self.v_x.setText(f"{x:+.0f} mm")
         self.v_y.setText(f"{y:+.0f} mm")
         self.v_z.setText(f"{z:+.0f} mm")
+        rel = snap["rel"]
+        self.lbl_rel.setText(
+            f"Écart au neutre : lacet {rel[0]:+.1f}° · tangage {rel[1]:+.1f}°")
 
         st = snap["state"]
         tracking = st == "tracking"
@@ -532,8 +574,10 @@ class SetupWizard(QWidget):
                 self.settings.camera_index = cam_index
                 self.engine.switch_camera(cam_index)
             self.stack.setCurrentIndex(1)
+            self._update_nav()
         elif idx == 1:
             self.stack.setCurrentIndex(2)
+            self._update_nav()
         else:
             self._finish(calibrate=True)
 
@@ -541,6 +585,7 @@ class SetupWizard(QWidget):
         idx = self.stack.currentIndex()
         if idx > 0:
             self.stack.setCurrentIndex(idx - 1)
+            self._update_nav()
 
     def _skip(self) -> None:
         self._finish(calibrate=False)
@@ -600,7 +645,7 @@ class SetupWizard(QWidget):
     # ------------------------------------------------------------------ paint
     def paintEvent(self, event):  # noqa: N802
         p = QPainter(self)
-        p.fillRect(self.rect(), QColor(3, 7, 14, 214))
+        p.fillRect(self.rect(), QColor(28, 22, 12, 168))
 
 
 # -------------------------------------------------------------------- diagnostic
@@ -647,6 +692,54 @@ class DiagnosticsDialog(QDialog):
         QApplication.clipboard().setText(self.edit.toPlainText())
 
 
+# --------------------------------------------------------------- capture touche
+_QT_KEY_NAMES = {
+    Qt.Key.Key_F1: "F1", Qt.Key.Key_F2: "F2", Qt.Key.Key_F3: "F3", Qt.Key.Key_F4: "F4",
+    Qt.Key.Key_F5: "F5", Qt.Key.Key_F6: "F6", Qt.Key.Key_F7: "F7", Qt.Key.Key_F8: "F8",
+    Qt.Key.Key_F9: "F9", Qt.Key.Key_F10: "F10", Qt.Key.Key_F11: "F11", Qt.Key.Key_F12: "F12",
+    Qt.Key.Key_Insert: "INSERT", Qt.Key.Key_Delete: "DELETE", Qt.Key.Key_Home: "HOME",
+    Qt.Key.Key_End: "END", Qt.Key.Key_PageUp: "PAGEUP", Qt.Key.Key_PageDown: "PAGEDOWN",
+    Qt.Key.Key_Pause: "PAUSE", Qt.Key.Key_ScrollLock: "SCROLLLOCK",
+}
+
+
+class KeyCaptureDialog(QDialog):
+    """Fenêtre modale : appuyez sur la nouvelle touche (Échap pour annuler)."""
+
+    def __init__(self, parent, action_label: str, current: str):
+        super().__init__(parent)
+        self.setWindowTitle("Changer la touche")
+        self.setModal(True)
+        self.setFixedSize(480, 210)
+        self.key: str | None = None
+        v = QVBoxLayout(self)
+        v.setContentsMargins(24, 20, 24, 18)
+        v.setSpacing(8)
+        v.addWidget(make_label(f"Touche pour « {action_label} »", size=17, weight=700))
+        v.addWidget(make_label(f"Actuelle : {current}", size=12, color=COLORS["MUTED"]))
+        v.addStretch(1)
+        self.prompt = make_label("Appuyez sur une touche…", size=15, weight=700,
+                                 color=COLORS["ACCENT_INK"])
+        v.addWidget(self.prompt)
+        v.addStretch(1)
+        v.addWidget(make_label(
+            "F1–F12, Inser, Suppr, Début, Fin, Page↑↓, Pause, Verr. défil. — Échap pour annuler",
+            size=11, color=COLORS["FAINT"]))
+        self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
+
+    def keyPressEvent(self, event):  # noqa: N802
+        k = event.key()
+        if k == Qt.Key.Key_Escape:
+            self.reject()
+            return
+        name = _QT_KEY_NAMES.get(k)
+        if name:
+            self.key = name
+            self.accept()
+        else:
+            self.prompt.setText("Touche non utilisable — essayez F1–F12, Inser, Fin…")
+
+
 # -------------------------------------------------------------------- entrypoint
 def run_app() -> int:
     settings = Settings.load()
@@ -658,15 +751,16 @@ def run_app() -> int:
         app.setWindowIcon(QIcon(str(icon_path())))
 
     from ..app import Engine
-    from ..hotkeys import HotkeyListener
+    from ..hotkeys import HotkeyManager
 
     engine = Engine(settings, model_path(), bridge_source_dir())
     engine.start()
 
     win = MainWindow(engine, settings)
-    hotkeys = HotkeyListener(
+    hotkeys = HotkeyManager(
         {"recenter": settings.hotkey_recenter, "pause": settings.hotkey_pause},
         win.on_hotkey)
+    win.hotkey_manager = hotkeys
     hotkeys.start()
 
     win.show()
@@ -679,4 +773,5 @@ def run_app() -> int:
     return code
 
 
-__all__ = ["MainWindow", "SetupWizard", "DiagnosticsDialog", "run_app", "make_font"]
+__all__ = ["MainWindow", "SetupWizard", "DiagnosticsDialog", "KeyCaptureDialog",
+           "run_app", "make_font"]

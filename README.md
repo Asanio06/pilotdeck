@@ -11,15 +11,18 @@ d'opentrack (licence ISC). Tout le traitement d'image reste sur votre PC.
 
 ## Ce que ça fait
 
-- **Suivi 6DoF** : lacet, tangage, roulis + translations X/Y/Z, à 60 images/s.
+- **Suivi 6DoF** : lacet, tangage, roulis + translations X/Y/Z, **sortie 120 Hz** extrapolée
+  (la pose est prédite de quelques ms pour compenser la latence, sans ajouter de jitter).
 - **MediaPipe Face Landmarker** (local, CPU) → pose rigide (insensible aux mouvements de mâchoire).
 - **Lissage One-Euro adaptatif** : calme au repos, réactif quand vous tournez la tête.
 - **Réglages simples** : Sensibilité, Fluidité, Zone morte — et un mode **Avancé**
   (inversion par axe, gain de translation).
-- **Recentrer / Pause** : boutons, raccourcis globaux **F9** / **F10** (actifs même dans MSFS).
+- **Recentrer / Pause** : boutons, raccourcis globaux **rebindables** (F9 / F10 par défaut,
+  actifs même dans MSFS) — carte « Raccourcis » : cliquez sur la touche pour la changer.
 - **Bridge NPClient propre** : clé registre sauvegardée puis restaurée à la fermeture ;
   rien ne reste après un arrêt normal.
 - **Assistant de premier lancement** : caméra → éclairage → position de vol (3 étapes).
+- **Thème clair « papier & encre »** : lisible, contrasté, différent des dashboards sombres.
 - **Diagnostic intégré** : auto-test du modèle, du pipeline et du pont NPClient.
 - **Zéro cloud** : aucune donnée ne quitte la machine.
 
