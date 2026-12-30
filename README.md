@@ -35,6 +35,11 @@ d'opentrack (licence ISC). Tout le traitement d'image reste sur votre PC.
 > `PilotDeck-tools.exe` est la version console (mêmes fichiers) : `PilotDeck-tools.exe --self-test`
 > pour un diagnostic sans interface.
 
+**Plan B** si l'exécutable ne démarre pas : téléchargez les sources (onglet Code → Download ZIP),
+double-cliquez **`PilotDeck-Windows.bat`** — il installe Python 3.12 au besoin, crée un
+environnement virtuel dans le dossier et lance l'application. `PilotDeck-Windows.bat --self-test`
+lance l'auto-test en console.
+
 ### Dans MSFS 2024
 
 1. Lancez **PilotDeck d'abord**, puis MSFS.
