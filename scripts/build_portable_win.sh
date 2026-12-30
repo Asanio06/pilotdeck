@@ -11,7 +11,7 @@ VERSION="$(sed -n 's/^__version__ = "\(.*\)"/\1/p' "$ROOT/pilotdeck/__init__.py"
 PY_VER="3.12.10"
 WORK="${TMPDIR:-/tmp}/pilotdeck-portable-build"
 OUT="$ROOT/dist"
-NAME="PilotDeck-$VERSION-windows-x64-portable"
+NAME="PilotDeck-v$VERSION-windows-x64-portable"
 
 rm -rf "$WORK" && mkdir -p "$WORK/wheels" "$OUT"
 
@@ -20,7 +20,8 @@ curl -fsSL -o "$WORK/py.zip" \
   "https://www.python.org/ftp/python/$PY_VER/python-$PY_VER-embed-amd64.zip"
 
 echo "== Wheels win_amd64 (cp312)"
-python3 -m pip download --dest "$WORK/wheels" \
+PYTHON="${PYTHON:-python3}"   # doit avoir pip (ex. PYTHON=/usr/bin/python3)
+"$PYTHON" -m pip download --dest "$WORK/wheels" \
   --platform win_amd64 --python-version 3.12 --implementation cp --abi cp312 \
   --only-binary=:all: mediapipe PySide6-Essentials >/dev/null
 
