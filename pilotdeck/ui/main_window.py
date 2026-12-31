@@ -610,8 +610,14 @@ class MainWindow(GradientRoot):
         else:
             self.lbl_error.setVisible(False)
 
-        # aperçu caméra : chaque tick (25 Hz), 720 px de large (netteté en haute résolution)
-        frame = self.engine.camera.latest()
+        # aperçu caméra : chaque tick (25 Hz), 720 px de large — seulement si la fenêtre est
+        # réellement visible à l'écran. Entièrement recouverte (sim au premier plan), visibleRegion
+        # est vide : on saute resize + conversion QImage pour laisser CPU/GIL au tracking.
+        try:
+            covered = self.visibleRegion().isEmpty()
+        except Exception:
+            covered = False
+        frame = None if covered else self.engine.camera.latest()
         if frame is not None:
             try:
                 import cv2

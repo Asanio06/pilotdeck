@@ -3,6 +3,17 @@
 Le format suit [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) et
 [SemVer](https://semver.org/lang/fr/).
 
+## [0.25.0] — 2026-12-31
+
+### Audit « 100 % fluide »
+- Budget de latence documenté (`docs/FLUIDITY-REVIEW.md`, audit n°3) : ~50 ms typique,
+  dominé par capture caméra + rendu MSFS ; aucun étage Python > 10 ms.
+- `sys.setswitchinterval(0.001)` au démarrage (GIL : le writer 120 Hz ne patiente plus 5 ms).
+- GC : `gc.collect(); gc.freeze(); gc.set_threshold(20000, 50, 50)` (moins de pauses).
+- Aperçu 25 Hz sauté quand la fenêtre est entièrement recouverte (`visibleRegion` vide).
+- `CAP_PROP_BUFFERSIZE=1` dans les paramètres du constructeur caméra.
+- Journal : alerte si `fps_proc < 50` (inférence facteur limitant → `--gpu` ou format bas).
+
 ## [0.24.0] — 2026-12-31
 
 ### Corrigé (lissage au repos : tremblement par rafales)
@@ -408,3 +419,4 @@ Première version utilisable.
 [0.22.0]: https://github.com/Asanio06/pilotdeck/releases/tag/v0.22.0
 [0.23.0]: https://github.com/Asanio06/pilotdeck/releases/tag/v0.23.0
 [0.24.0]: https://github.com/Asanio06/pilotdeck/releases/tag/v0.24.0
+[0.25.0]: https://github.com/Asanio06/pilotdeck/releases/tag/v0.25.0

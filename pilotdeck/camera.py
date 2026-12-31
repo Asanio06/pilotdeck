@@ -294,6 +294,7 @@ class CameraStream(threading.Thread):
         try:
             cap = cv2.VideoCapture(self.index, backend, [
                 cv2.CAP_PROP_FOURCC, cv2.VideoWriter_fourcc(*"MJPG"),
+                cv2.CAP_PROP_BUFFERSIZE, 1,
                 cv2.CAP_PROP_FRAME_WIDTH, w,
                 cv2.CAP_PROP_FRAME_HEIGHT, h,
                 cv2.CAP_PROP_FPS, fps,

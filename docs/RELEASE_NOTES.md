@@ -1,39 +1,40 @@
-# PilotDeck v0.24.0 — lissage au repos : le tremblement revenait par rafales (hystérésis)
+# PilotDeck v0.25.0 — audit « 100 % fluide » : budget de latence + 5 réglages fins
 
-## Le problème
-Signalement : « le lissage au repos ne fonctionne pas bien, ça tremble ». La veille douce
-(option « Lissage renforcé au repos (doux) », activée par l'utilisateur) utilisait un
-**seuil unique de vitesse : 4 °/s** (EMA α 0,35) pour choisir entre « actif » (sortie = pose
-brute) et « veille » (suivi τ 0,30 s). Or le bruit de repos du tracking n'est pas si petit :
-- mesuré sur le pipeline réel : σ_in 0,15° → vitesse EMA max 2,9 °/s (OK), mais σ_in 0,30° →
-  **8,8 % des trames au-dessus de 4 °/s**, σ_in 0,50° → **77,5 %**.
-- Dès que le bruit dépasse ~0,3°, la veille **battait** en permanence (veille ↔ actif) : la
-  sortie repassait sans cesse sur la pose brute bruitée → tremblement par rafales.
+## Où part la latence (chemin complet, mesuré ou borné)
+| Étage | Coût | État |
+|---|---|---|
+| Capture caméra (Brio 720p60, expo + lecture + USB) | ~1 trame : 16,7 ms en moyenne | hors code |
+| Attente image (âge au réveil du moteur) | `attente image` p50/p95/p99 au Diagnostic | instrumenté |
+| Inférence MediaPipe | **9,6 ms/image** (self-test de ta machine) | dans le budget 16,7 ms |
+| Pipeline (mapping, One-Euro, veille) | < 1 ms | instrumenté |
+| Attente writer 120 Hz | 0–8,3 ms (âge mesuré p50 ~4 ms) | instrumenté |
+| Extrapolation bornée | ≤ 16,7 ms (compense ~1 trame) | en place |
+| Rendu MSFS (pose lue 1×/frame) | 16,7 ms à 60 fps ; plus si le sim < 60 | hors code |
+| **Total typique** | **≈ 50 ms motion-to-photon**, dominé par caméra + rendu | — |
 
-## Correctif — hystérésis + compteur à fuite
-- **Seuil d'entrée 8 °/s** : la vitesse EMA (α **0,20**, moins de pics) doit rester sous 8 °/s
-  pendant **0,15 s cumulés** pour entrer en veille. Le compteur **fuit** (redescend de dt quand
-  la vitesse est au-dessus) : un pic isolé de bruit ne remet pas le compteur à zéro.
-- **Seuil de sortie 18 °/s** : une fois en veille, on n'en sort que si la vitesse dépasse
-  18 °/s (mouvement volontaire : un geste à 100 °/s sort en 1 trame, 30 °/s en ~80 ms).
-  La zone 8–18 °/s est une bande morte d'hystérésis → **plus de va-et-vient**.
-- Sortie de veille inchangée : offset `out − pose` rendu en douceur (τ 0,06 s), aucun saut.
+Aucun maillon Python ne dépasse ~10 ms : sans gyro USB (0.16) ou caméra 90+ ips, on ne descend
+pas plus bas par le code. Détail complet dans `docs/FLUIDITY-REVIEW.md` (Audit n°3).
 
-## Mesures (pipeline réel, 12 s de repos à 15° de lacet, 60 ips, lissage 40 %)
-| σ_in (°) | OFF σ out (°) | ON σ out (°) | ON p2p (°) | ON % du temps en veille |
-|---|---|---|---|---|
-| 0,15 | 0,089 | **0,030** | 0,165 | 100 % |
-| 0,30 | 0,182 | **0,062** | 0,338 | 100 % |
-| 0,50 | 0,314 | **0,105** | 0,578 | 100 % |
-| 0,80 | 0,527 | **0,174** | 0,960 | 100 % |
+## 5 points manquants corrigés dans cette version
+1. **Quantum GIL** : Python donne 5 ms par défaut à un thread avant de passer la main →
+   `sys.setswitchinterval(0.001)` au démarrage : le writer 120 Hz et la caméra ne patientent
+   plus derrière l'inférence ou l'UI.
+2. **Pauses GC** : `gc.collect(); gc.freeze(); gc.set_threshold(20000, 50, 50)` — objets de
+   démarrage hors collecte cyclique, collectes gen0 beaucoup plus rares.
+3. **Aperçu 25 Hz même fenêtre recouverte par le sim** : la conversion 1280→720 + QImage
+   tournait encore quand PilotDeck était derrière MSFS (visibleRegion non testée) → garde
+   `visibleRegion().isEmpty()` : plus aucun coût quand la fenêtre est entièrement masquée.
+4. **`CAP_PROP_BUFFERSIZE=1`** ajouté aux paramètres passés au constructeur de la caméra
+   (certains backends ne l'honorent qu'à l'ouverture) — moins de latence de file DSHOW.
+5. **Alerte cadence** : si la cadence de suivi tombe sous 50 ips au résumé-minute du journal,
+   un message désigne l'inférence comme facteur limitant (pistes : `--gpu`, format caméra bas).
 
-Avant : à σ_in 0,5, 77 % des trames étaient traitées comme « actives » (veille quasi jamais
-stable) ; maintenant 100 % en veille et bruit de sortie ÷3.
+## Ce qui reste hors code (pour être réellement à 100 % en vol)
+- MSFS ≥ 60 fps stables (la Frame Generation n'aide pas : la pose est lue 1×/frame), V-Sync/G-Sync.
+- Un seul écrivain TrackIR (pas d'opentrack/MotionDeck en parallèle en mode trackir).
+- Exposition caméra fixe si possible (l'auto-exposition ramène du flou au mouvement).
+- Gyro USB optionnel (0.16) pour la précision à 300–500 °/s.
+- Le lissage au repos « doux » reste OFF par défaut (défaut = 0.17 validé terrain).
 
 ## Tests
-- `tests/test_hold.py` : nouveau `test_hysteresis_no_flapping_with_moderate_noise` (bruit
-  ±0,12° : veille atteinte en 9 trames puis **0 sortie de veille sur 300**, p2p sortie < 0,10°
-  pour 0,24° en entrée) ; tests existants passés aux nouveaux seuils (entrée 8 / sortie 18 °/s,
-  dwell 0,15 s, EMA 0,20) → **126 tests**.
-- Auto-test 15/15 source, 19/19 gelé.
-- Rappel : option **OFF par défaut** — le défaut reste la fluidité 0.17 (One-Euro seul).
+- 126 tests inchangés et verts ; auto-test 15/15 source, 19/19 gelé.

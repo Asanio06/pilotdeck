@@ -1,4 +1,4 @@
-# Spécification — PilotDeck 0.24.0
+# Spécification — PilotDeck 0.25.0
 
 > Head tracking webcam pour Microsoft Flight Simulator 2020 / 2024.
 > Ce document fixe le périmètre de la version 0.2.0 (« première version utilisable »),
@@ -453,3 +453,15 @@ sans effet (15,4 ms) → ROI crop abandonné, piste GPU retenue.
 | FR-135 | Entrée en veille : vitesse EMA (α 0,20) < **8 °/s** pendant **0,15 s** cumulés (compteur à fuite ±dt) ; sortie : vitesse > **18 °/s** | `tests/test_hold.py` |
 | FR-136 | Aucun battement avec bruit de repos ±0,12° : veille atteinte puis 0 sortie sur 300 trames ; p2p sortie < 0,10° pour 0,24° en entrée | `test_hysteresis_no_flapping_with_moderate_noise` |
 | FR-137 | Pipeline réel à 15° de lacet : veille 100 % du temps pour σ_in 0,15–0,8° ; σ out ÷3 (0,089→0,030 ; 0,182→0,062 ; 0,314→0,105 ; 0,527→0,174°) | script de mesure (notes de version) |
+
+---
+
+## 35. Audit 0.25.0 — « 100 % fluide » : budget et réglages fins
+
+| ID | Exigence | Vérification |
+|---|---|---|
+| FR-138 | `Engine.start` : `sys.setswitchinterval(0.001)` et GC (`collect`, `freeze`, seuils 20000/50/50) sous try/except | revue `app.py` ; log démarrage inchangé |
+| FR-139 | Aperçu caméra sauté si `visibleRegion().isEmpty()` (fenêtre entièrement recouverte) | revue `_tick` ; test hors écran inchangé (126) |
+| FR-140 | `CAP_PROP_BUFFERSIZE=1` dans les params de `VideoCapture(index, api, [...])` | `test_open_uses_constructor_format_single_open` (params non None) |
+| FR-141 | Alerte journal si `fps_proc < 50` au résumé minute (inférence facteur limitant) | revue `_run` |
+| FR-142 | Budget de latence documenté (`docs/FLUIDITY-REVIEW.md` audit n°3) : ~50 ms typique, étages bornés | revue doc |

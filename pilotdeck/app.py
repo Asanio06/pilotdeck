@@ -10,6 +10,7 @@ Deux threads :
 
 from __future__ import annotations
 
+import sys
 import threading
 import time
 from pathlib import Path
@@ -151,6 +152,20 @@ class Engine:
     def start(self) -> None:
         log(f"PilotDeck {__version__} — démarrage")
         begin_precision()   # Windows : timer 1 ms (sinon la boucle 120 Hz saute à ~15,6 ms)
+        # GIL : quantum court (1 ms) pour que le writer 120 Hz et la caméra n'attendent pas
+        # derrière une longue boucle Python (inférence / UI). GC : geler l'existant et relever
+        # les seuils → moins de pauses de collecte cyclique pendant le suivi.
+        try:
+            sys.setswitchinterval(0.001)
+        except Exception:
+            pass
+        try:
+            import gc
+            gc.collect()
+            gc.freeze()
+            gc.set_threshold(20000, 50, 50)
+        except Exception:
+            pass
         self._stats_log_t = time.perf_counter()
         # gyroscope USB optionnel (#17) : lecture série → buffer intégré par le writer 120 Hz
         if (bool(getattr(self.settings, "gyro_enabled", False))
@@ -445,6 +460,11 @@ class Engine:
             if self._st_infer.count > 0 and nowt - self._stats_log_t >= 60.0:
                 self._stats_log_t = nowt
                 log("latences — " + format_stages(self._stages_summary()))
+                fps_proc = float(self._status.get("fps_proc") or 0.0)
+                if 0.0 < fps_proc < 50.0:
+                    log(f"⚠ cadence de suivi {fps_proc:.0f} ips (< 50) : inférence "
+                        f"{float(self._status.get('inference_ms') or 0.0):.1f} ms — "
+                        "essayer l'option GPU (--gpu) ou réduire le format caméra")
 
             frame: Optional[Frame] = self.camera.latest()
             if frame is None or frame.seq == last_seq:

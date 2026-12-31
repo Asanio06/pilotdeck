@@ -71,3 +71,40 @@ Script `review_fluid.py` (Pipeline réel, 60 ips, 8 s) :
 - Relecture complète du diff `v0.10.0..v0.11.0` (19 fichiers, +412/−109) : RAS sur le reste ;
   simulation et self-test rejoués (mêmes chiffres).
 - Tests : 81.
+
+## Audit n°3 (« vérifie ce qui manque pour 100 % fluide », v0.25.0)
+
+### Budget de latence restant (chemin complet, valeurs mesurées ou bornées)
+| Étage | Coût | État |
+|---|---|---|
+| Capture caméra (Brio 720p60, exposition + lecture + USB) | ~1 trame : 16,7 ms en moyenne (non réductible en code ; verrouiller l'exposition 1/120 s si possible) | hors code |
+| Attente image (âge au réveil du moteur) | mesuré `attente image` p50/p95/p99 dans le Diagnostic | instrumenté |
+| Inférence MediaPipe | 9,6 ms/image mesuré au self-test de sa machine | dans le budget 16,7 ms |
+| Pipeline (mapping/One-Euro/veille) | < 1 ms | instrumenté |
+| Attente writer 120 Hz | 0–8,3 ms (âge mesuré p50 ~4 ms) | instrumenté |
+| Extrapolation bornée | ≤ 16,7 ms (compense ~1 trame) | en place |
+| Rendu MSFS (pose lue 1×/frame) | 16,7 ms à 60 fps ; plus si le sim tombe sous 60 | hors code |
+| **Total typique** | **≈ 50 ms motion-to-photon** (dominé par caméra + rendu) | — |
+
+Conclusion : aucun maillon Python ne dépasse ~10 ms ; le reste est caméra + frame du sim.
+Sans gyroscope USB (0.16) ou caméra à 90+ ips, on ne descend pas plus bas par code.
+
+### Points manquants identifiés et corrigés en 0.25.0
+1. **Quantum GIL 5 ms par défaut** → `sys.setswitchinterval(0.001)` au démarrage : le writer
+   120 Hz et la caméra ne patientent plus derrière une longue boucle Python (inférence, UI).
+2. **Pauses du GC cyclique** → `gc.collect(); gc.freeze(); gc.set_threshold(20000, 50, 50)` :
+   objets de démarrage hors collecte, collectes gen0 bien plus rares.
+3. **Aperçu 25 Hz actif même fenêtre entièrement recouverte par le sim** (visibleRegion vide
+   non testé) → garde `visibleRegion().isEmpty()` : plus de resize 1280→720 + conversion QImage
+   quand on est derrière MSFS.
+4. **`CAP_PROP_BUFFERSIZE=1`** ajouté aux paramètres passés au constructeur (certains backends
+   l'honorent seulement à l'ouverture).
+5. **Alerte de cadence** : si `fps_proc < 50` au résumé minute, le journal dit que l'inférence
+   est le facteur limitant (pistes : `--gpu`, format caméra plus bas).
+
+### Ce qui reste hors code (rappel pour être 100 % fluide en vol)
+- MSFS ≥ 60 fps stables (Frame Generation n'aide pas : la pose est lue 1×/frame), V-Sync/G-Sync.
+- Un seul écrivain TrackIR (pas d'opentrack/MotionDeck en parallèle en mode trackir).
+- Exposition caméra fixe si possible (sinon l'auto-exposition ramène du flou au mouvement).
+- Gyro USB optionnel (0.16) si besoin de précision à 300–500 °/s.
+- Le lissage au repos « doux » reste OFF par défaut (défaut = 0.17, validé terrain).

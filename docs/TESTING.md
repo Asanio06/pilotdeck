@@ -245,3 +245,10 @@
   0,030/0,062/0,105/0,174° (contre 0,089/0,182/0,314/0,527° sans l'option).
 - Manuel Windows : activer « Lissage renforcé au repos (doux) », poser la tête → la vue ne doit
   plus trembler par rafales ; un mouvement franc repart immédiatement.
+
+## 0.25.0
+- Aucun nouveau test (126) ; `test_open_uses_constructor_format_single_open` couvre toujours
+  les params du constructeur (désormais avec `CAP_PROP_BUFFERSIZE=1`).
+- Manuel Windows : jouer avec la fenêtre PilotDeck RECOUVERTE par MSFS → plus de conversion
+  d'aperçu ; vérifier `pilotdeck.log` (résumé minute : « latences — … » + alerte éventuelle
+  « ⚠ cadence de suivi < 50 ips »).
