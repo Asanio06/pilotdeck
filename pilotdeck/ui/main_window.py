@@ -1035,7 +1035,7 @@ class AdvancedDialog(QDialog):
             "Option (désactivée par défaut, comportement d'origine) : quand la tête s'arrête, "
             "la sortie suit avec un lissage très doux (τ 0,30 s) au lieu du seul One-Euro — le "
             "tremblement résiduel devient invisible, sans gel ni à-coup ; le mouvement reste "
-            "immédiat dès qu'on repart (rattrapage doux 0,04 s).")
+            "immédiat dès qu'on repart (petit retard de veille rattrapé en douceur, τ 0,06 s).")
         self.tgl_hold.toggled.connect(win._on_still_hold)
         v.addWidget(self.tgl_hold)
         self.tgl_autopause = ToggleCell("Pause auto hors cockpit",

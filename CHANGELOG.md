@@ -3,6 +3,17 @@
 Le format suit [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) et
 [SemVer](https://semver.org/lang/fr/).
 
+## [0.23.0] — 2026-12-31
+
+### Corrigé (revue 0.17 → 0.22)
+- `_open_capture` : suppression de la vérification de résolution immédiate (certains drivers
+  DSHOW ne la rapportent qu'après la 1re image → double ouverture) ; 3 tests unitaires avec
+  faux `cv2.VideoCapture` (constructeur seul, repli même handle, repli ouverture simple).
+- Veille douce : sortie de veille par **offset décroissant** (τ 0,06 s) au lieu de `out = pose`
+  → plus de marche jusqu'à ~1,2° en dérive lente ; tooltip/commentaires alignés.
+- `ruff` F821/F811/E9 : propre (aucun nom indéfini).
+- `tests/test_camera.py` +3 → 125 tests.
+
 ## [0.22.0] — 2026-12-31
 
 ### Corrigé (fluidité : le gel au repos était activé par défaut)
@@ -384,3 +395,4 @@ Première version utilisable.
 [0.20.0]: https://github.com/Asanio06/pilotdeck/releases/tag/v0.20.0
 [0.21.0]: https://github.com/Asanio06/pilotdeck/releases/tag/v0.21.0
 [0.22.0]: https://github.com/Asanio06/pilotdeck/releases/tag/v0.22.0
+[0.23.0]: https://github.com/Asanio06/pilotdeck/releases/tag/v0.23.0

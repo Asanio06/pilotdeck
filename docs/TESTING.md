@@ -2,7 +2,7 @@
 
 ## Automatisé (à chaque push, CI GitHub Actions)
 
-### Linux (`pytest`, 122 tests)
+### Linux (`pytest`, 125 tests)
 - `tests/test_core.py` : Pose, One-Euro, paramètres de fluidité, FSM de suivi,
   deadzone, limite douce, mapping, pipeline (auto-neutre, échelon, perte de visage,
   pause/reprise sans saut, recentrage, **vitesse estimée**, **extrapolation plafonnée**).
@@ -227,3 +227,12 @@
   migration `still_hold` → 122 tests ; bench σ repos = chiffres 0.17.
 - Manuel Windows : lancer sans toucher aux options → sentir identique à la 0.17 ; activer
   « Lissage renforcé au repos (doux) » → repos plus calme sans gel ni à-coup.
+
+## 0.23.0
+- `tests/test_camera.py` +3 (faux `cv2.VideoCapture`) : ouverture constructeur seule (1 seule
+  ouverture, `_apply` non appelée, cache écrit) ; FPS ignoré au constructeur → 2e format réglé
+  par `set()` sur le même handle (640×480@60 accepté, cache mis à jour) ; params refusés →
+  ouverture simple + `_apply` (4 réglages).
+- `tests/test_hold.py` : reprise après veille = rattrapage doux par offset (pas max 4,6°,
+  convergence < 0,2° en 0,5 s).
+- `ruff check --select F821,F811,E9` : propre.

@@ -285,6 +285,10 @@ class CameraStream(threading.Thread):
         ``cv2.VideoCapture(index, api, [FOURCC, W, H, FPS])`` applique tout à l'ouverture ;
         s'il refuse (vieux build OpenCV ou driver) on retombe sur l'ouverture simple, puis
         ``_apply`` sera appelé par l'appelant (``preset=False``).
+
+        On ne vérifie **pas** la résolution ici : certains drivers DirectShow ne la rapportent
+        qu'après la première image ; une vérification immédiate provoquait une double ouverture.
+        La résolution réelle est de toute façon mesurée et journalisée après le premier ``read``.
         """
         w, h, fps = (int(cfg[0]), int(cfg[1]), int(cfg[2]))
         try:
@@ -295,10 +299,8 @@ class CameraStream(threading.Thread):
                 cv2.CAP_PROP_FPS, fps,
             ])
             if cap is not None and cap.isOpened():
-                aw = int(cap.get(cv2.CAP_PROP_FRAME_WIDTH))
-                ah = int(cap.get(cv2.CAP_PROP_FRAME_HEIGHT))
-                if aw == w and ah == h:
-                    return cap, True
+                return cap, True
+            if cap is not None:
                 cap.release()
         except Exception:
             pass

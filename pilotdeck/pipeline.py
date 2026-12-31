@@ -28,7 +28,7 @@ class Pipeline:
     def __init__(self, settings):
         self.settings = settings
         self.smoother = PoseSmoother(float(settings.smoothing))
-        # verrouillage au repos : gèle la sortie quand la tête ne bouge plus (anti-tremble)
+        # lissage renforcé au repos (doux, opt-in) : amortit le résidu sans gel ni latence
         self.hold = StillHold(HoldParams(
             enabled=bool(getattr(settings, "still_hold", False))))
         self.fsm = TrackingFSM()
@@ -159,7 +159,7 @@ class Pipeline:
                 return out_zero
 
             rel = filtered.shifted(self.neutral)
-            # verrouillage au repos (anti-tremble) : rotations gelées dès que la tête s'arrête
+            # lissage renforcé au repos (doux, opt-in) : amortit le résidu, ne gèle jamais
             if self.hold.p.enabled:
                 rel = self.hold.apply(rel, dt)
             params = MapParams.from_settings(self.settings)

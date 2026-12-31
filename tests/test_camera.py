@@ -95,3 +95,117 @@ def test_choice_cache_roundtrip(tmp_path, monkeypatch):
     CameraStream._save_choice("DirectShow", (1280, 720, 60))
     assert CameraStream._load_choice() == {
         "backend": "DirectShow", "width": 1280, "height": 720, "fps": 60}
+
+
+class _FakeVideoCap:
+    """Fake cv2.VideoCapture minimal pour tester ``CameraStream._open`` sans matériel."""
+
+    def __init__(self, fps=60.0, width=1280.0, height=720.0, opened=True, grab_ok=True):
+        from pilotdeck import camera as cam_mod
+
+        cv = cam_mod.cv2
+        self.opened = opened
+        self.props = {cv.CAP_PROP_FPS: float(fps),
+                      cv.CAP_PROP_FRAME_WIDTH: float(width),
+                      cv.CAP_PROP_FRAME_HEIGHT: float(height)}
+        self.grab_ok = grab_ok
+        self.sets = 0
+        self._next = time.perf_counter()
+
+    def isOpened(self):
+        return self.opened
+
+    def get(self, prop):
+        return self.props.get(prop, 0.0)
+
+    def set(self, prop, val):
+        self.sets += 1
+        if prop in self.props:
+            self.props[prop] = float(val)
+        return True
+
+    def read(self):
+        return (True, object()) if self.grab_ok else (False, None)
+
+    def grab(self):
+        from pilotdeck import camera as cam_mod
+
+        if not self.grab_ok:
+            return False
+        period = 1.0 / max(1.0, float(self.props[cam_mod.cv2.CAP_PROP_FPS]))
+        self._next += period
+        delay = self._next - time.perf_counter()
+        if delay > 0:
+            time.sleep(delay)
+        return True
+
+    def release(self):
+        self.opened = False
+
+
+def test_open_uses_constructor_format_single_open(tmp_path, monkeypatch):
+    import pilotdeck.camera as cam_mod
+    import pilotdeck.config as cfg
+
+    monkeypatch.setattr(cfg, "config_dir", lambda: tmp_path)
+    created = []
+
+    def fake(index, api=None, params=None):
+        cap = _FakeVideoCap(fps=60.0)
+        created.append((api, params, cap))
+        return cap
+
+    monkeypatch.setattr(cam_mod.cv2, "VideoCapture", fake)
+    cs = CameraStream(0, 1280, 720, 60)
+    cap = cs._open()
+    assert cap is not None
+    assert len(created) == 1                    # une seule ouverture
+    assert created[0][1] is not None            # format passé au constructeur
+    assert created[0][2].sets == 0              # _apply() non appelée (preset)
+    assert CameraStream._load_choice() == {
+        "backend": cam_mod._backend_name(cam_mod._backends()[0]),
+        "width": 1280, "height": 720, "fps": 60}
+
+
+def test_open_retries_next_format_on_same_handle_when_slow(tmp_path, monkeypatch):
+    import pilotdeck.camera as cam_mod
+    import pilotdeck.config as cfg
+
+    monkeypatch.setattr(cfg, "config_dir", lambda: tmp_path)
+    created = []
+
+    def fake(index, api=None, params=None):
+        # driver qui ignore le FPS du constructeur (reste 30) mais obéit à cap.set(FPS)
+        cap = _FakeVideoCap(fps=30.0)
+        created.append((api, params, cap))
+        return cap
+
+    monkeypatch.setattr(cam_mod.cv2, "VideoCapture", fake)
+    cs = CameraStream(0, 1280, 720, 60)
+    cap = cs._open()
+    assert cap is not None
+    assert len(created) == 1                    # même handle réutilisé, pas de réouverture
+    assert created[0][2].sets >= 4              # _apply() a réglé le format du 2e candidat
+    assert CameraStream._load_choice()["width"] == 640
+    assert CameraStream._load_choice()["fps"] == 60
+
+
+def test_open_falls_back_to_plain_open_when_params_rejected(tmp_path, monkeypatch):
+    import pilotdeck.camera as cam_mod
+    import pilotdeck.config as cfg
+
+    monkeypatch.setattr(cfg, "config_dir", lambda: tmp_path)
+    plain = []
+
+    def fake(index, api=None, params=None):
+        if params is not None:
+            raise TypeError("params non supportés")
+        cap = _FakeVideoCap(fps=60.0)
+        plain.append(cap)
+        return cap
+
+    monkeypatch.setattr(cam_mod.cv2, "VideoCapture", fake)
+    cs = CameraStream(0, 1280, 720, 60)
+    cap = cs._open()
+    assert cap is not None and len(plain) == 1
+    assert plain[0].sets >= 4                   # repli : _apply() applique le format

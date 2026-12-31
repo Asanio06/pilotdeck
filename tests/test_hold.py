@@ -65,12 +65,20 @@ def test_resume_is_smooth_and_immediate():
     for _ in range(60):
         h.apply(Pose(), DT)
     assert h.locked
-    for i in range(1, 30):
+    prev = 0.0
+    outs = []
+    for i in range(1, 31):
         pose = Pose(yaw=200.0 * i * DT)
         o = h.apply(pose, DT)
-        # suivi exact dès la reprise : le pas est celui du mouvement (3,33°/trame), pas plus
-        assert abs(o.yaw - pose.yaw) < 1e-9
-        assert not h.locked
+        outs.append(o)
+        assert abs(o.yaw - prev) < 4.6               # jamais plus que le pas de pose (3,33°) + rattrapage
+        prev = o.yaw
+    assert not h.locked
+    final_pose = 200.0 * 30 * DT
+    assert abs(outs[-1].yaw - final_pose) < 0.2       # retard de veille entièrement rattrapé
+    # le rattrapage est doux : pas de saut, il s'éteint progressivement
+    steps = [b.yaw - a.yaw for a, b in zip([Pose()] + outs, outs)]
+    assert steps[0] < 2.0 and steps[1] < 4.6
 
 
 def test_disabled_passthrough():

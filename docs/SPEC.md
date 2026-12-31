@@ -1,4 +1,4 @@
-# Spécification — PilotDeck 0.22.0
+# Spécification — PilotDeck 0.23.0
 
 > Head tracking webcam pour Microsoft Flight Simulator 2020 / 2024.
 > Ce document fixe le périmètre de la version 0.2.0 (« première version utilisable »),
@@ -432,3 +432,14 @@ sans effet (15,4 ms) → ROI crop abandonné, piste GPU retenue.
 | FR-128 | Migration `schema` 2 : `still_hold: true` en schema < 2 → `false` une fois ; `still_hold: true` en schema 2 conservé | `test_still_hold_disabled_by_migration_then_respected` |
 | FR-129 | `StillHold` doux (opt-in) : en veille suivi τ 0,30 s (bruit amorti σ 0,089 → 0,035° à 15°, pas de gel strict), convergence continue, reprise > 4 °/s = suivi exact immédiat (aucun saut), translations intactes | `tests/test_hold.py` |
 | FR-130 | Libellé « Lissage renforcé au repos (doux) » (défaut OFF), journal `lissage renforcé au repos : activé (doux)/désactivé` | revue `AdvancedDialog` / `_on_still_hold` |
+
+---
+
+## 33. Correctif 0.23.0 — revue 0.17 → 0.22
+
+| ID | Exigence | Vérification |
+|---|---|---|
+| FR-131 | `_open_capture` ne vérifie pas la résolution en sortie de constructeur (drivers DSHOW ne la rapportent qu'après la 1re image → évite une double ouverture) | `test_open_uses_constructor_format_single_open` |
+| FR-132 | Repli d'ouverture : driver ignorant le FPS du constructeur → candidat suivant réglé par `set()` sur le **même handle** ; params refusés → ouverture simple + `_apply` | 2 tests dans `tests/test_camera.py` |
+| FR-133 | Sortie de veille douce : offset = out − pose mémorisé, extincteur τ 0,06 s, `out = pose + offset` ; pas de marche > ~1,2° | `test_resume_is_smooth_and_immediate` |
+| FR-134 | `ruff` F821/F811/E9 sans erreur sur `pilotdeck/` et `tests/` | exécution locale |
