@@ -2,7 +2,7 @@
 
 ## Automatisé (à chaque push, CI GitHub Actions)
 
-### Linux (`pytest`, 108 tests)
+### Linux (`pytest`, 109 tests)
 - `tests/test_core.py` : Pose, One-Euro, paramètres de fluidité, FSM de suivi,
   deadzone, limite douce, mapping, pipeline (auto-neutre, échelon, perte de visage,
   pause/reprise sans saut, recentrage, **vitesse estimée**, **extrapolation plafonnée**).
@@ -186,3 +186,10 @@
 - Manuel Windows (avec un MPU-6050 flashé via `scripts/gyro_firmware_arduino.ino`) :
   `settings.json` → `gyro_enabled: true`, `gyro_port: "COM3"` ; vérifier dans `pilotdeck.log`
   « gyro : lecture de COM3 à 115200 bauds » et dans le statut `gyro.count` qui monte.
+
+## 0.17.0
+- `tests/test_camera.py` : 720p@90 non sondé sauf `camera_fps >= 90` ; rejet anticipé d'un
+  format 30 ips visé 90 en < 0,65 s.
+- Manuel Windows : lancer PilotDeck avec la Brio → la caméra doit être prête en ~1–2 s ;
+  `camera.log` montre « DSHOW : ouverture en … ms » puis un seul essai « 1280×720@60 → …, mesuré
+  60 ips (… ms) ».

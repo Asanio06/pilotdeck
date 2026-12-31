@@ -1,33 +1,32 @@
-# PilotDeck v0.16.0 — gyroscope USB optionnel : prédiction haute fréquence (issue #17)
+# PilotDeck v0.17.0 — détection caméra au lancement : rapide et fiable
 
-## Principe (fusion simple, sans Kalman)
-- **La caméra** donne la pose absolue (60–90 Hz, bruitée). **Le gyro** donne la vitesse
-  angulaire à 100–1000 Hz. Le writer 120 Hz **intègre les °/s entre le timestamp de la pose
-  caméra et l'instant d'écriture** (`GyroBuffer.delta_since(ts, now)`) et ajoute ce delta aux
-  rotations : la dérive du gyro est effacée à chaque nouvelle pose caméra ; la translation garde
-  l'extrapolation linéaire bornée habituelle. Sans gyro : comportement inchangé à l'identique.
+Signalement : « il a du mal à détecter la caméra quand je le lance ». Trois causes
+identifiées et corrigées.
 
-## Ce qui est livré
-- `pilotdeck/gyro.py` : `parse_gyro_line` (ligne `G <yaw> <pitch> <roll>` en °/s), `GyroBuffer`
-  (anneau 512 échantillons horodatés `perf_counter`, intégration trapèzes, échantillons de plus
-  de 0,5 s ignorés, `None` si pas de données → repli extrapolation), `GyroReader` (thread
-  pyserial, lignes invalides ignorées, erreurs consignées).
-- Engine : démarrage du lecteur si `gyro_enabled` + `gyro_port` ; le writer 120 Hz utilise le
-  delta gyro pour yaw/pitch/roll quand disponible ; statut `gyro` (`enabled`, `count`, `age_ms`,
-  `error`).
-- Réglages (`settings.json`) : `"gyro_enabled": false`, `"gyro_port": "COM3"`,
-  `"gyro_baud": 115200`. `pyserial>=3.5` ajouté aux dépendances (bundle portable inclus).
-- **Firmware de référence** : `scripts/gyro_firmware_arduino.ino` (Arduino Uno/Nano + MPU-6050,
-  I2C, ~200 Hz, réglage des axes/signes par constantes, convention PilotDeck documentée).
+## 1) Le 720p@90 était sondé à CHAQUE lancement
+- Depuis la 0.11.0, la négociation essayait `1280×720@90` en premier même quand l'utilisateur
+  demandait 60 ips : sur une caméra qui reste à 60, le sondage durait ~0,9 s puis il fallait
+  réessayer 60 → plusieurs secondes avant d'avoir une image, et `wait_ready(8 s)` pouvait
+  expirer (message « caméra en cours »).
+- Correction : le 90 n'est tenté que s'il est **demandé** (`"camera_fps": 90` dans
+  `settings.json`) ; sinon l'ordre est `(demandé) → 720p@60 → 640×480@60 → 720p@30 → 640×480@30`.
+
+## 2) Une ouverture du device par candidat → une seule par backend
+- L'ancien `_open()` rouvrait `cv2.VideoCapture` pour chaque format (ouverture DirectShow
+  ~0,5–2 s à chaque fois).
+- Désormais **une ouverture par backend**, puis les formats sont appliqués sur le même handle ;
+  les notes de négociation consignent l'ouverture et chaque essai en ms
+  (`camera.log` / section Caméra du Diagnostic).
+
+## 3) Rejet anticipé des formats trop lents
+- `_measure_fps` sort dès 8 images si le débit mesuré est **< 72 % de la cible** (avant : il
+  attendait jusqu'à 0,9 s / 24 images). Un 720p@30 sondé pour une cible 90 est rejeté en ~0,3 s.
+
+## 4) Démarrage moins bloquant
+- `wait_ready` passe de 8 s à 6 s ; si la négociation n'est pas finie, le journal note
+  « négociation encore en cours » au lieu d'afficher une erreur (l'UI se met à jour dès que la
+  caméra est prête, le thread caméra réessaie toutes les secondes tant que rien ne s'ouvre).
 
 ## Tests
-- `tests/test_gyro.py` (5) → **108 tests** : parsing, intégration à débit constant (9,0° pour
-  90°/s sur 0,1 s), trapèzes sur intervalle partiel (0,5 + 1,5 = 2,0°), données insuffisantes /
-  périmées → `None`, âge et `clear()`.
+- `tests/test_camera.py` mis à jour + nouveau test de rejet anticipé → **109 tests**.
 - Auto-test 15/15 source, 19/19 gelé.
-
-## Mise en route
-1. Flasher `scripts/gyro_firmware_arduino.ino` (IDE Arduino, 115200 bauds), vérifier les axes
-   (tête à gauche → yaw doit monter).
-2. `settings.json` : `gyro_enabled: true`, `gyro_port: "COM3"`.
-3. Relancer PilotDeck : `pilotdeck.log` affiche « gyro : lecture de COM3 à 115200 bauds ».

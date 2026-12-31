@@ -167,6 +167,8 @@ class CameraStream(threading.Thread):
 
         - on n'inclut pas la latence d'ouverture/chauffe (2 grabs jetés) ;
         - sortie anticipée dès 6 images si le débit dépasse déjà 80 % de la cible ;
+        - **rejet anticipé** dès 8 images si le débit est sous 72 % de la cible (inutile
+          d'attendre 0,9 s pour un format qui n'y arrivera pas) ;
         - fenêtre max 0,9 s / 24 images. Utilise grab() (pas de décodage) pour ne pas
           mesurer le coût du décodage JPEG.
         """
@@ -192,8 +194,11 @@ class CameraStream(threading.Thread):
                 t_first = now
             t_last = now
             n += 1
-            if n >= 6 and t_first is not None and (t_last - t_first) > 0.02:
-                if (n - 1) / (t_last - t_first) >= need:
+            if t_first is not None and (t_last - t_first) > 0.02:
+                rate = (n - 1) / (t_last - t_first)
+                if n >= 6 and rate >= need:
+                    break
+                if n >= 8 and rate < 0.72 * float(target):
                     break
         if t_first is None or t_last is None:
             return 0.0
@@ -211,61 +216,64 @@ class CameraStream(threading.Thread):
 
     def _configs(self) -> list[tuple[int, int, int]]:
         out: list[tuple[int, int, int]] = []
-        # 720p@90 en premier choix quand l'utilisateur demande ≥ 60 ips (la Brio 4K le
-        # supporte) : plus de mesures par seconde = mouvement rapide moins « en escalier ».
-        # Repli automatique sur 60/30 si refusé ou si le débit mesuré < 80 % de la cible.
-        if self.fps >= 60:
-            out.append((1280, 720, 90))
-        for cfg in ((self.width, self.height, self.fps), (1280, 720, 60),
-                    (640, 480, 60), (1280, 720, 30), (640, 480, 30)):
-            if cfg not in out:
+        # Format demandé d'abord, puis échelle 60 → 30. Le 720p@90 n'est tenté que si
+        # l'utilisateur demande ≥ 90 ips (camera_fps: 90 dans settings.json) : le sonder à
+        # chaque lancement coûtait plusieurs secondes quand la caméra reste à 60.
+        for cfg in ((self.width, self.height, self.fps),
+                    (1280, 720, 90) if self.fps >= 90 else None,
+                    (1280, 720, 60), (640, 480, 60), (1280, 720, 30), (640, 480, 30)):
+            if cfg is not None and cfg not in out:
                 out.append(cfg)
         return out
 
     def _open(self) -> Optional[cv2.VideoCapture]:
-        """Essaie backends × formats, mesure les ips réels, garde le meilleur.
+        """Essaie les backends × formats (UNE ouverture par backend), mesure les ips réels.
 
-        Accepte dès que le débit mesuré atteint 80 % de la cible (60 → 48, 30 → 24).
-        Aucun format n'est accepté sans mesure (l'ancienne règle « fps ≤ 30 → accepté »
-        pouvait garder un 720p@30 qui ne donnait que 10 ips). Si rien n'atteint la cible,
-        on rouvre le meilleur mesuré. Les essais sont consignés dans self._notes.
+        Une seule ouverture du device par backend : les formats sont appliqués sur le même
+        handle (l'ouverture DirectShow coûte ~0,5–2 s ; rouvrir pour chaque candidat rendait
+        la détection lente au lancement). Accepte dès que le débit mesuré atteint 80 % de la
+        cible (60 → 48, 30 → 24). Aucun format accepté sans mesure. Si rien n'atteint la
+        cible, on rouvre le meilleur mesuré. Essais + durées consignés dans ``self._notes``.
         """
         last_err = ""
         best: Optional[tuple[float, int, tuple[int, int, int]]] = None  # (fps, backend, cfg)
         self._notes = []
         for backend in _backends():
+            bname = _backend_name(backend)
+            t_open = time.perf_counter()
+            cap = cv2.VideoCapture(self.index, backend)
+            if not cap.isOpened():
+                last_err = f"caméra {self.index} impossible à ouvrir ({bname})"
+                cap.release()
+                continue
+            self._notes.append(
+                f"{bname} : ouverture en {(time.perf_counter() - t_open) * 1000.0:.0f} ms")
             for (w, h, fps) in self._configs():
-                cap = cv2.VideoCapture(self.index, backend)
-                if not cap.isOpened():
-                    last_err = f"caméra {self.index} impossible à ouvrir ({_backend_name(backend)})"
-                    cap.release()
-                    continue
+                t0 = time.perf_counter()
                 try:
                     self._apply(cap, w, h, fps)
                     ok, frame = cap.read()
                     if not ok or frame is None:
                         last_err = (f"caméra {self.index} ouverte mais aucune image "
-                                    f"({_backend_name(backend)})")
-                        cap.release()
+                                    f"({bname})")
                         continue
                     fps_est = self._measure_fps(cap, target=float(fps))
                 except Exception as exc:  # pragma: no cover - dépend du matériel
                     last_err = str(exc)
-                    cap.release()
                     continue
                 aw = int(cap.get(cv2.CAP_PROP_FRAME_WIDTH))
                 ah = int(cap.get(cv2.CAP_PROP_FRAME_HEIGHT))
                 af = float(cap.get(cv2.CAP_PROP_FPS) or 0.0)
                 self._notes.append(
-                    f"{_backend_name(backend)} {w}×{h}@{fps} → {aw}×{ah}, "
-                    f"annoncé {af:.0f} ips, mesuré {fps_est:.0f} ips")
+                    f"{bname} {w}×{h}@{fps} → {aw}×{ah}, annoncé {af:.0f} ips, "
+                    f"mesuré {fps_est:.0f} ips ({(time.perf_counter() - t0) * 1000.0:.0f} ms)")
                 need = fps_threshold(int(fps))
                 if fps_est >= need:
-                    self._set_actual(aw, ah, af, _backend_name(backend), fps_est)
+                    self._set_actual(aw, ah, af, bname, fps_est)
                     return cap
                 if best is None or fps_est > best[0]:
                     best = (fps_est, backend, (w, h, fps))
-                cap.release()
+            cap.release()
 
         if best is not None:   # aucun format n'atteint la cible : on rouvre le meilleur
             fps_est, backend, (w, h, fps) = best

@@ -183,11 +183,13 @@ class Engine:
         # au lieu de 60 → l'app choisissait le mauvais format).
         self.camera.start()
         try:
-            self.camera.wait_ready(8.0)
+            ready = self.camera.wait_ready(6.0)
             st = self.camera.status()
             if st.get("opened"):
                 log(f"caméra {st.get('width')}×{st.get('height')} ({st.get('backend')}) — "
                     f"{float(st.get('measured_fps') or 0):.0f} ips mesurés")
+            elif not ready:
+                log("caméra : négociation encore en cours au démarrage", verbose=True)
             else:
                 log(f"caméra indisponible : {st.get('error')}")
         except Exception:

@@ -3,6 +3,17 @@
 Le format suit [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) et
 [SemVer](https://semver.org/lang/fr/).
 
+## [0.17.0] — 2026-12-31
+
+### Corrigé (détection caméra au lancement)
+- 720p@90 n'est plus sondé qu'à la demande (`camera_fps >= 90`) — il coûtait ~0,9 s + un
+  aller-retour de négociation à chaque lancement sur une caméra 60.
+- `_open()` : une seule ouverture `VideoCapture` par backend, formats appliqués sur le même
+  handle (au lieu d'une réouverture DSHOW par candidat) ; notes avec durées (ouverture, essai).
+- `_measure_fps` : rejet anticipé à 8 images si débit < 72 % de la cible.
+- `wait_ready` 8 → 6 s, message « négociation encore en cours » au lieu d'une erreur.
+- `tests/test_camera.py` mis à jour (109 tests).
+
 ## [0.16.0] — 2026-12-31
 
 ### Ajouté (issue #17 — gyroscope USB)
@@ -311,3 +322,4 @@ Première version utilisable.
 [0.14.0]: https://github.com/Asanio06/pilotdeck/releases/tag/v0.14.0
 [0.15.0]: https://github.com/Asanio06/pilotdeck/releases/tag/v0.15.0
 [0.16.0]: https://github.com/Asanio06/pilotdeck/releases/tag/v0.16.0
+[0.17.0]: https://github.com/Asanio06/pilotdeck/releases/tag/v0.17.0

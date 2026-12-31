@@ -1,4 +1,4 @@
-# Spécification — PilotDeck 0.16.0
+# Spécification — PilotDeck 0.17.0
 
 > Head tracking webcam pour Microsoft Flight Simulator 2020 / 2024.
 > Ce document fixe le périmètre de la version 0.2.0 (« première version utilisable »),
@@ -367,3 +367,14 @@ sans effet (15,4 ms) → ROI crop abandonné, piste GPU retenue.
 | FR-105 | `GyroBuffer.delta_since(t0,t1)` : intégration trapèzes, débit constant exact, échantillons > 0,5 s ignorés, None si données insuffisantes | `tests/test_gyro.py` |
 | FR-106 | Writer 120 Hz : delta gyro (yaw/pitch/roll) depuis `ts` caméra quand disponible ; sinon extrapolation linéaire inchangée ; translation toujours extrapolée bornée | revue `app._writer_loop` |
 | FR-107 | `Settings.gyro_enabled/gyro_port/gyro_baud` ; `GyroReader` pyserial ; statut `gyro` (`enabled/count/age_ms/error`) ; firmware de référence `scripts/gyro_firmware_arduino.ino` | revue ; `pyserial>=3.5` dans requirements |
+
+---
+
+## 27. Correctif 0.17.0 — détection caméra au lancement
+
+| ID | Exigence | Vérification |
+|---|---|---|
+| FR-108 | 720p@90 non sondé sauf si `camera_fps >= 90` ; ordre par défaut : demandé → 720p@60 → 640×480@60 → 720p@30 → 640×480@30 | `test_configs_do_not_probe_90_unless_requested` |
+| FR-109 | `_open()` : une seule ouverture `VideoCapture` par backend, formats appliqués sur le même handle ; notes avec durées (ouverture + chaque essai en ms) | revue `camera.py` ; `camera.log` |
+| FR-110 | `_measure_fps` : rejet anticipé à 8 images si débit < 72 % de la cible (test 30 ips vs cible 90 → < 0,65 s) | `test_measure_fps_rejects_early_slow_format` |
+| FR-111 | `wait_ready(6.0)` et journal « négociation encore en cours » si non prête (pas d'erreur affichée à tort) | revue `app.start` |

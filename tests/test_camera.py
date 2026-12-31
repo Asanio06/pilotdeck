@@ -45,8 +45,19 @@ def test_measure_fps_handles_dead_camera():
     assert CameraStream._measure_fps(Dead(), target=60.0) == 0.0
 
 
-def test_configs_prefers_720p90_when_60_requested():
+def test_configs_do_not_probe_90_unless_requested():
     got = CameraStream(0, 1280, 720, 60)._configs()
-    assert got[0] == (1280, 720, 90)
-    assert (1280, 720, 60) in got and (640, 480, 30) in got
-    assert CameraStream(0, 1280, 720, 30)._configs()[0] == (1280, 720, 30)
+    assert got[0] == (1280, 720, 60)
+    assert (1280, 720, 90) not in got
+    assert (640, 480, 30) in got
+    assert CameraStream(0, 1280, 720, 90)._configs()[0] == (1280, 720, 90)
+
+
+def test_measure_fps_rejects_early_slow_format():
+    import time
+
+    t0 = time.perf_counter()
+    fps = CameraStream._measure_fps(_FakeCap(1 / 30.0), target=90.0)   # 30 ips vs cible 90
+    elapsed = time.perf_counter() - t0
+    assert fps < 45.0
+    assert elapsed < 0.65          # rejet anticipé (sinon la boucle allait jusqu'à 0,9 s)
