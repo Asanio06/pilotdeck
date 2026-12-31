@@ -2,7 +2,7 @@
 
 ## Automatisé (à chaque push, CI GitHub Actions)
 
-### Linux (`pytest`, 65 tests)
+### Linux (`pytest`, 69 tests)
 - `tests/test_core.py` : Pose, One-Euro, paramètres de fluidité, FSM de suivi,
   deadzone, limite douce, mapping, pipeline (auto-neutre, échelon, perte de visage,
   pause/reprise sans saut, recentrage, **vitesse estimée**, **extrapolation plafonnée**).
@@ -124,3 +124,9 @@
 - Script UI : ouverture éditeur, changement de courbe par axe, reset, relecture au changement d'axe.
 - Manuel : Réglages avancés → Courbes par axe… → glisser un point → vérifier la réponse en
   jeu ; « Réinitialiser cet axe » → retour linéaire.
+
+## 0.9.0
+- `tests/test_udp.py` : conversion (ordre/unités), envoi loopback + unpack, absence de récepteur,
+  MultiWriter (broadcast + close).
+- Manuel Windows : Réglages avancés → Sortie = UDP opentrack, redémarrer, configurer MotionDeck
+  sur « opentrack(any tracker) » → le suivi doit passer par MotionDeck.

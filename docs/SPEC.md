@@ -1,4 +1,4 @@
-# Spécification — PilotDeck 0.8.0
+# Spécification — PilotDeck 0.9.0
 
 > Head tracking webcam pour Microsoft Flight Simulator 2020 / 2024.
 > Ce document fixe le périmètre de la version 0.2.0 (« première version utilisable »),
@@ -257,3 +257,15 @@ sans laisser de trace dans le registre à la fermeture.
 | FR-64 | Éditeur graphique `CurveCanvas` + `CurveEditorDialog` (sélecteur Yaw/Pitch/Roll/X/Y/Z, glisser 3 points, reset par axe) ; bouton d'ouverture dans Réglages avancés | script UI offscreen + captures |
 | FR-65 | `curves` fait partie des `PROFILE_FIELDS` (copie profonde au snapshot, import/export JSON) | `test_curves_survive_profile_roundtrip` |
 | FR-66 | Une courbe strictement linéaire n'est pas stockée (nettoyage de `settings.curves`) | script UI offscreen |
+
+
+---
+
+## 18. Ajouts 0.9.0 — sortie UDP opentrack-compatible
+
+| ID | Exigence | Vérification |
+|---|---|---|
+| FR-67 | Format UDP identique au module `proto-udp` d'opentrack : 48 octets `double[6]` = [TX, TY, TZ (cm), Yaw, Pitch, Roll (rad)], little-endian, envoyé à 127.0.0.1:4242 | `tests/test_udp.py` (loopback réel) |
+| FR-68 | Réglage `output_mode` : `trackir` (défaut) · `udp` · `both` ; en `udp` : aucun writer FreeTrack, aucun hook registre NPClient | revue `Engine._build_writer`/`start` |
+| FR-69 | `UdpPoseWriter.write` ne lève jamais (récepteur absent) ; `close()` libère le socket | `test_udp_writer_tolerates_missing_receiver` |
+| FR-70 | Combo « Sortie » dans Réglages avancés, pris en compte au prochain démarrage | capture + revue |

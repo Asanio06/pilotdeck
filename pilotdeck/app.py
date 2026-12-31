@@ -20,6 +20,7 @@ import cv2
 from .camera import CameraStream, Frame
 from .core.pose import Pose, extrapolate
 from .output.freetrack import NullWriter, make_writer
+from .output.udp import MultiWriter, UdpPoseWriter
 from .output.hook import HookManager
 from . import __version__
 from .joystick import JoystickBinder
@@ -50,7 +51,7 @@ class Engine:
             fps=int(settings.camera_fps),
         )
         self.pipeline = Pipeline(settings)
-        self.writer = make_writer()
+        self.writer = self._build_writer()
         self.hook = HookManager(self.bridge_source_dir, settings)
         self.landmarker: Optional[HeadLandmarker] = None
         self.sim = SimConnectClient(
@@ -104,14 +105,40 @@ class Engine:
         self._sim_state_prev: object = None
 
     # ------------------------------------------------------------- cycle de vie
+    def _build_writer(self):
+        """Writer selon ``settings.output_mode`` : trackir | udp | both."""
+        mode = str(getattr(self.settings, "output_mode", "trackir") or "trackir").lower()
+        if mode not in ("trackir", "udp", "both"):
+            mode = "trackir"
+        base_writer = None
+        if mode in ("trackir", "both"):
+            base_writer = make_writer()
+        if mode == "trackir":
+            return base_writer if base_writer is not None else NullWriter()
+        udp = UdpPoseWriter(getattr(self.settings, "udp_host", "127.0.0.1"),
+                            int(getattr(self.settings, "udp_port", 4242) or 4242))
+        if mode == "udp":
+            if base_writer is not None:
+                try:
+                    base_writer.close()
+                except Exception:
+                    pass
+            return udp
+        return MultiWriter(base_writer, udp)
+
     def start(self) -> None:
         log(f"PilotDeck {__version__} — démarrage")
-        self.hook.ensure_bridge_dir(self.bridge_source_dir)
-        try:
-            self.hook.install()
-        except Exception as exc:  # pragma: no cover
-            with self._status_lock:
-                self._status["error"] = f"hook: {exc}"
+        mode = str(getattr(self.settings, "output_mode", "trackir") or "trackir").lower()
+        if mode != "udp":
+            # en mode UDP seul, MotionDeck (ou un autre outil) écrit le pont NPClient :
+            # on ne touche pas au registre NPClient.
+            self.hook.ensure_bridge_dir(self.bridge_source_dir)
+            try:
+                self.hook.install()
+            except Exception as exc:  # pragma: no cover
+                with self._status_lock:
+                    self._status["error"] = f"hook: {exc}"
+        log(f"sortie : {mode} ({getattr(self.writer, 'name', '?')})")
         # La caméra négocie seule (ips mesurés) AVANT que MediaPipe ne s'importe/charge :
         # l'import de MediaPipe monopolisait le GIL et faussait la mesure (10 ips mesurés
         # au lieu de 60 → l'app choisissait le mauvais format).

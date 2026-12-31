@@ -53,6 +53,11 @@ class Settings:
     hotkey_recenter: str = "F9"
     hotkey_pause: str = "F10"
 
+    # sortie de pose : "trackir" (défaut), "udp" (opentrack/MotionDeck) ou "both"
+    output_mode: str = "trackir"
+    udp_host: str = "127.0.0.1"
+    udp_port: int = 4242
+
     # intégration simulateur (optionnelle, SimConnect)
     autopause: bool = True           # pause auto hors cockpit / sim en pause
     simconnect_dll: str = ""         # chemin explicite vers SimConnect.dll

@@ -26,6 +26,8 @@ d'opentrack (licence ISC). Tout le traitement d'image reste sur votre PC.
 - **Profils par avion** : les réglages sont mémorisés automatiquement pour chaque avion
   (titre SimConnect) et rappelés au changement d'avion.
 - **Boutons manette** : Recentrer/Pause liables à un bouton joystick (winmm, sans pilote).
+- **Sortie UDP opentrack** (optionnelle) : envoyer la pose à MotionDeck (127.0.0.1:4242,
+  format « UDP over network »), en remplacement ou en plus de la sortie TrackIR.
 - **Expo** : courbe plus douce autour du centre, en complément de la sensibilité.
 - **Courbes par axe** : éditeur graphique 3 points par axe (Yaw/Pitch/Roll/X/Y/Z), mémorisé par avion.
 - **Auto-pause hors cockpit (optionnel, SimConnect)** : le suivi se suspend dans les menus /

@@ -3,6 +3,18 @@
 Le format suit [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) et
 [SemVer](https://semver.org/lang/fr/).
 
+## [0.9.0] — 2026-12-31
+
+### Ajouté
+- `output/udp.py` : `pose_to_opentrack` (mm→cm, deg→rad), `pack_pose`/`unpack_pose`
+  (double[6] little-endian, ordre API opentrack TX,TY,TZ,Yaw,Pitch,Roll), `UdpPoseWriter`
+  (socket UDP non bloquant vers 127.0.0.1:4242), `MultiWriter`.
+- Réglages `output_mode` ("trackir" | "udp" | "both"), `udp_host`, `udp_port`.
+- `Engine._build_writer` selon le mode ; en mode « udp » : pas d'écriture FT_SharedMem,
+  pas d'installation du hook NPClient (MotionDeck reste l'écrivain).
+- Combo « Sortie » + aide dans Réglages avancés.
+- 4 tests (loopback réel) → 69 tests. Issue #9 fermée.
+
 ## [0.8.0] — 2026-12-31
 
 ### Ajouté
@@ -192,3 +204,4 @@ Première version utilisable.
 [0.6.1]: https://github.com/Asanio06/pilotdeck/releases/tag/v0.6.1
 [0.7.0]: https://github.com/Asanio06/pilotdeck/releases/tag/v0.7.0
 [0.8.0]: https://github.com/Asanio06/pilotdeck/releases/tag/v0.8.0
+[0.9.0]: https://github.com/Asanio06/pilotdeck/releases/tag/v0.9.0

@@ -363,6 +363,13 @@ class MainWindow(GradientRoot):
         self._refresh_controls()
         self._schedule_save()
 
+    def _on_output_mode(self, _index: int) -> None:
+        dlg = self.adv_dialog
+        if dlg is None:
+            return
+        self.settings.output_mode = str(dlg.combo_out.currentData() or "trackir")
+        self._schedule_save()
+
     def _on_eye(self, checked: bool) -> None:
         self.settings.eye_gain = 12.0 if checked else 0.0
         self._schedule_save()
@@ -908,7 +915,7 @@ class AdvancedDialog(QDialog):
         s = win.settings
         self.setWindowTitle("PilotDeck — réglages avancés")
         self.setModal(False)
-        self.resize(680, 690)
+        self.resize(700, 780)
         v = QVBoxLayout(self)
         v.setContentsMargins(24, 20, 24, 16)
         v.setSpacing(10)
@@ -981,6 +988,25 @@ class AdvancedDialog(QDialog):
         crow.addWidget(btn_curves)
         crow.addStretch(1)
         v.addLayout(crow)
+        orow = QHBoxLayout()
+        orow.setSpacing(8)
+        orow.addWidget(make_label("Sortie :", size=12, weight=600, color=COLORS["MUTED"]))
+        self.combo_out = QComboBox()
+        for okey, olabel in (("trackir", "TrackIR (MSFS)"),
+                             ("udp", "UDP opentrack (MotionDeck)"),
+                             ("both", "Les deux")):
+            self.combo_out.addItem(olabel, okey)
+        self.combo_out.setCurrentIndex(max(0, self.combo_out.findData(
+            str(getattr(s, "output_mode", "trackir") or "trackir"))))
+        self.combo_out.currentIndexChanged.connect(win._on_output_mode)
+        orow.addWidget(self.combo_out, 1)
+        v.addLayout(orow)
+        ohint = make_label(
+            "UDP = 127.0.0.1:4242 (format opentrack « UDP over network »). En mode UDP seul, "
+            "PilotDeck n'écrit plus TrackIR et ne touche pas au registre NPClient. "
+            "Pris en compte au prochain démarrage.", size=11, color=COLORS["FAINT"])
+        ohint.setWordWrap(True)
+        v.addWidget(ohint)
         prow = QHBoxLayout()
         prow.setSpacing(8)
         btn_exp = QPushButton("Exporter les profils…")
@@ -1030,6 +1056,10 @@ class AdvancedDialog(QDialog):
         self.tgl_eye.switch.blockSignals(True)
         self.tgl_eye.switch.setChecked(bool(float(getattr(s, "eye_gain", 0.0) or 0.0) > 0.0))
         self.tgl_eye.switch.blockSignals(False)
+        self.combo_out.blockSignals(True)
+        self.combo_out.setCurrentIndex(max(0, self.combo_out.findData(
+            str(getattr(s, "output_mode", "trackir") or "trackir"))))
+        self.combo_out.blockSignals(False)
 
 
 
