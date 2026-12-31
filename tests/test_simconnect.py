@@ -78,3 +78,15 @@ def test_parse_accel_and_stall():
     assert parse_stall(struct.pack("<i", 1)) is True
     assert parse_stall(struct.pack("<i", 0)) is False
     assert parse_stall(b"\x01") is None
+
+
+def test_parse_ground():
+    import struct
+
+    from pilotdeck.simconnect import parse_ground
+
+    data = struct.pack("<ddii", 45.5, -320.0, 1, 14)
+    assert parse_ground(data) == (45.5, -320.0, True, 14)
+    assert parse_ground(b"\x00" * 10) is None
+    assert parse_ground(struct.pack("<ddii", float("nan"), 0.0, 0, 0)) is None
+    assert parse_ground(struct.pack("<ddii", 0.0, 0.0, 0, 4)) == (0.0, 0.0, False, 4)

@@ -1,4 +1,4 @@
-# Spécification — PilotDeck 0.14.0
+# Spécification — PilotDeck 0.15.0
 
 > Head tracking webcam pour Microsoft Flight Simulator 2020 / 2024.
 > Ce document fixe le périmètre de la version 0.2.0 (« première version utilisable »),
@@ -345,3 +345,14 @@ sans effet (15,4 ms) → ROI crop abandonné, piste GPU retenue.
 | FR-97 | `PhysicsEffects.update(accel, stall, dt, gain)` : G latéral → x opposé + roulis ; longitudinal → z + tangage ; vertical → y ; turbulence = composante rapide (a − LP 1,5 Hz, LP 8 Hz) ; buffet 13 Hz + 7 Hz ; sorties bornées ±30 mm / ±3° | `tests/test_physics.py` |
 | FR-98 | Gain global `Settings.physics_gain` (0 = off, 1 = nominal), interrupteur « Effets physiques (G, vibrations) » dans Réglages avancés | script UI offscreen (gain 0→1) |
 | FR-99 | Offsets ajoutés à la pose finale dans l'Engine (avant slot/écriture 120 Hz) ; sans données SimConnect les offsets décroissent vers zéro | revue `app.py` ; `test_without_accel_decays` |
+
+---
+
+## 25. Ajouts 0.15.0 — roulement piste & toucher (#6)
+
+| ID | Exigence | Vérification |
+|---|---|---|
+| FR-100 | SimConnect lit `GROUND VELOCITY`, `VERTICAL SPEED` (FLOAT64), `SIM ON GROUND`, `SURFACE TYPE` (INT32) — ordre sans padding, `parse_ground` | `tests/test_simconnect.py` |
+| FR-101 | `GroundEffects` : bruit de roulement (~35 Hz) ∝ vitesse^1,3 × rugosité ; table `SURFACE_ROUGHNESS` (béton 0,25 … gravier 0,90, glace 0,10, eau 0, défaut 0,35) ; silence à l'arrêt et en vol | `tests/test_ground.py` |
+| FR-102 | Toucher : transition air → sol ⇒ impulsion amortie 6 Hz / 0,25 s ∝ |VS|/300 (bornée 1,5) ; retombe à zéro après ~1 s | `test_touchdown_impulse_then_decays` |
+| FR-103 | `Settings.ground_gain` (0 = off) + interrupteur « Roulement piste & toucher » ; offsets ajoutés à la pose finale | script UI offscreen ; revue `app.py` |

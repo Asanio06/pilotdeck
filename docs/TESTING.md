@@ -2,7 +2,7 @@
 
 ## Automatisé (à chaque push, CI GitHub Actions)
 
-### Linux (`pytest`, 95 tests)
+### Linux (`pytest`, 103 tests)
 - `tests/test_core.py` : Pose, One-Euro, paramètres de fluidité, FSM de suivi,
   deadzone, limite douce, mapping, pipeline (auto-neutre, échelon, perte de visage,
   pause/reprise sans saut, recentrage, **vitesse estimée**, **extrapolation plafonnée**).
@@ -170,3 +170,11 @@
 - Manuel Windows (dans le sim, avec SimConnect) : activer « Effets physiques (G, vibrations) » →
   en vol, un virage appuyé doit tirer la tête latéralement, une accélération franche la plaquer
   en arrière, un décrochage la faire vibrer ; sans SimConnect, rien ne bouge.
+
+## 0.15.0
+- `tests/test_ground.py` : ordre de rugosité des surfaces, silence à l'arrêt / en vol, gravier >
+  asphalte, vitesse ↑ ⇒ vibration ↑, gain 0 ⇒ zéro, toucher avec impulsion puis retombée.
+- `tests/test_simconnect.py` : `parse_ground` (4 champs, NaN/trop court → None).
+- Manuel Windows : activer « Roulement piste & toucher » → au roulage la tête vibre d'autant
+  plus que la surface est rugueuse (herbe/gravier vs béton), et un toucher franc donne une
+  impulsion amortie ~0,3 s.

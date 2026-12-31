@@ -31,6 +31,7 @@ from .profiles import snapshot as profile_snapshot, switch_aircraft
 from .simconnect import SimConnectClient, should_auto_pause
 from .metrics import StageStats, format_stages
 from .core.physics import PhysicsEffects
+from .core.ground import GroundEffects
 from .win_timer import (begin_precision, boost_current_thread, end_precision, mmcss_begin,
                         mmcss_end, wait_until)
 
@@ -75,6 +76,7 @@ class Engine:
         self._profile_save_t = 0.0
         self._joy = JoystickBinder(self._joy_bindings, self._on_joy)
         self.physics = PhysicsEffects()
+        self.ground = GroundEffects()
         self._phys_t = 0.0
 
         self._stop_evt = threading.Event()
@@ -454,7 +456,13 @@ class Engine:
                 sim_now.get("accel") if sim_now.get("connected") else None,
                 bool(sim_now.get("stall")),
                 dt_p, float(getattr(self.settings, "physics_gain", 0.0) or 0.0))
-            out_phys = out.out.plus(phys)
+            # roulement piste + toucher (#6) : vibration ∝ vitesse × rugosité, impulsion au contact
+            g_off = self.ground.update(
+                bool(sim_now.get("on_ground")) and bool(sim_now.get("connected")),
+                sim_now.get("ground_speed"), sim_now.get("surface_type"),
+                sim_now.get("vertical_speed"), dt_p,
+                float(getattr(self.settings, "ground_gain", 0.0) or 0.0))
+            out_phys = out.out.plus(phys).plus(g_off)
             with self._slot_lock:
                 self._slot = (out_phys, out.vel, t_sample, out.state == "paused", w, h)
 

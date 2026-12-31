@@ -3,6 +3,18 @@
 Le format suit [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) et
 [SemVer](https://semver.org/lang/fr/).
 
+## [0.15.0] — 2026-12-31
+
+### Ajouté (issue #6 — roulement piste & toucher)
+- SimConnect : `GROUND VELOCITY`, `VERTICAL SPEED` (FLOAT64), `SIM ON GROUND`,
+  `SURFACE TYPE` (INT32) — définition `DEF_GROUND` sans padding (`<ddii>`) ; `parse_ground`.
+- `core/ground.py` : `GroundEffects` — bruit de roulement (35 Hz) ∝ vitesse^1,3 × rugosité de
+  surface (table `SURFACE_ROUGHNESS` : béton 0,25 → gravier 0,90, glace 0,10, eau 0) + roulis ;
+  impulsion amortie (6 Hz / 0,25 s) au toucher ∝ |VS|/300 ft/min.
+- `Settings.ground_gain` (0 = off) + interrupteur « Roulement piste & toucher » ;
+  injection dans la pose finale (Engine).
+- `tests/test_ground.py` (7) + `parse_ground` → 103 tests.
+
 ## [0.14.0] — 2026-12-31
 
 ### Ajouté (issue #5 — effets physiques)
@@ -285,3 +297,4 @@ Première version utilisable.
 [0.12.0]: https://github.com/Asanio06/pilotdeck/releases/tag/v0.12.0
 [0.13.0]: https://github.com/Asanio06/pilotdeck/releases/tag/v0.13.0
 [0.14.0]: https://github.com/Asanio06/pilotdeck/releases/tag/v0.14.0
+[0.15.0]: https://github.com/Asanio06/pilotdeck/releases/tag/v0.15.0

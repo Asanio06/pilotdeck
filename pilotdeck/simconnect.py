@@ -43,10 +43,12 @@ DEF_CAMERA = 1
 DEF_TITLE = 2
 DEF_ACCEL = 3
 DEF_STALL = 4
+DEF_GROUND = 5
 REQ_CAMERA = 1
 REQ_TITLE = 2
 REQ_ACCEL = 3
 REQ_STALL = 4
+REQ_GROUND = 5
 EVENT_PAUSE = 1
 
 #: valeur de ``CAMERA STATE`` quand la vue est dans le cockpit (docs MSFS)
@@ -101,6 +103,19 @@ def parse_stall(data: bytes) -> Optional[bool]:
     if len(data) < 4:
         return None
     return bool(int.from_bytes(data[:4], "little", signed=True))
+
+
+def parse_ground(data: bytes) -> Optional[tuple[float, float, bool, int]]:
+    """GROUND VELOCITY (d), VERTICAL SPEED (d), SIM ON GROUND (i), SURFACE TYPE (i).
+
+    Ordre choisi pour un empilement sans padding (deux doubles puis deux int32 = 24 octets).
+    """
+    if len(data) < 24:
+        return None
+    speed, vs, on_ground, surface = struct.unpack_from("<ddii", data, 0)
+    if not (math.isfinite(speed) and math.isfinite(vs)):
+        return None
+    return float(speed), float(vs), bool(on_ground), int(surface)
 
 
 def should_auto_pause(autopause: bool, connected: bool, camera_state: Optional[int],
@@ -162,6 +177,10 @@ class SimConnectClient:
             "title": "",
             "accel": None,
             "stall": False,
+            "ground_speed": 0.0,
+            "vertical_speed": 0.0,
+            "on_ground": False,
+            "surface_type": -1,
             "error": "",
             "dll": "",
             "available": False,
@@ -296,9 +315,28 @@ class SimConnectClient:
         if (hr & 0xFFFFFFFF) == 0:
             hr = self._dll.SimConnect_RequestDataOnSimObject(
                 h, REQ_STALL, DEF_STALL, 0, PERIOD_SIM_FRAME, 0, 0, 0, 0)
+        # Sol : vitesse sol, vitesse verticale, contact, type de surface (ordre sans padding).
+        gr_ok = True
+        for var, unit, dtype in (
+                (b"GROUND VELOCITY", b"Knots", DATATYPE_FLOAT64),
+                (b"VERTICAL SPEED", b"Feet per minute", DATATYPE_FLOAT64),
+                (b"SIM ON GROUND", b"Bool", DATATYPE_INT32),
+                (b"SURFACE TYPE", b"Enum", DATATYPE_INT32)):
+            hr = self._dll.SimConnect_AddToDataDefinition(h, DEF_GROUND, var, unit, dtype,
+                                                          0.0, 0)
+            if (hr & 0xFFFFFFFF) != 0:
+                gr_ok = False
+        if gr_ok:
+            hr = self._dll.SimConnect_RequestDataOnSimObject(
+                h, REQ_GROUND, DEF_GROUND, 0, PERIOD_SIM_FRAME, 0, 0, 0, 0)
+            if (hr & 0xFFFFFFFF) != 0 and not err:
+                err = f"RequestDataOnSimObject GROUND : 0x{hr & 0xFFFFFFFF:08X}"
+        elif not err:
+            err = "AddToDataDefinition GROUND : refusé"
         self._last_msg = time.monotonic()
         self._set(connected=True, error=err, camera_state=None, sim_paused=False,
-                  accel=None, stall=False)
+                  accel=None, stall=False, ground_speed=0.0, vertical_speed=0.0,
+                  on_ground=False, surface_type=-1)
         return True
 
     def _close(self) -> None:  # pragma: no cover - Windows
@@ -330,6 +368,11 @@ class SimConnectClient:
                 st = parse_stall(data)
                 if st is not None:
                     self._set(stall=bool(st))
+            elif msg.get("request_id") == REQ_GROUND:
+                gr = parse_ground(data)
+                if gr is not None:
+                    self._set(ground_speed=gr[0], vertical_speed=gr[1],
+                              on_ground=gr[2], surface_type=gr[3])
         elif rid == RECV_ID_EVENT:
             if msg.get("event_id") == EVENT_PAUSE:
                 self._set(sim_paused=bool(msg.get("data", 0)))
@@ -380,6 +423,6 @@ class SimConnectClient:
 
 __all__ = [
     "SimConnectClient", "parse_dispatch", "parse_camera_state", "parse_title",
-    "parse_accel", "parse_stall", "should_auto_pause", "default_dll_candidates",
-    "CAMERA_STATE_COCKPIT",
+    "parse_accel", "parse_stall", "parse_ground", "should_auto_pause",
+    "default_dll_candidates", "CAMERA_STATE_COCKPIT",
 ]

@@ -389,6 +389,15 @@ class MainWindow(GradientRoot):
         except Exception:
             pass
 
+    def _on_ground(self, checked: bool) -> None:
+        self.settings.ground_gain = 1.0 if checked else 0.0
+        self._schedule_save()
+        try:
+            from ..log import log
+            log(f"roulement & toucher : {'activés (gain 1.0)' if checked else 'désactivés'}")
+        except Exception:
+            pass
+
     def _sync_autostart_toggle(self) -> None:
         dlg = self.adv_dialog
         if dlg is None:
@@ -955,7 +964,7 @@ class AdvancedDialog(QDialog):
         s = win.settings
         self.setWindowTitle("PilotDeck — réglages avancés")
         self.setModal(False)
-        self.resize(700, 830)
+        self.resize(700, 870)
         v = QVBoxLayout(self)
         v.setContentsMargins(24, 20, 24, 16)
         v.setSpacing(10)
@@ -1021,6 +1030,14 @@ class AdvancedDialog(QDialog):
             "décrochage. Nécessite SimConnect ; décalages bornés (30 mm / 3°).")
         self.tgl_physics.toggled.connect(win._on_physics)
         v.addWidget(self.tgl_physics)
+        self.tgl_ground = ToggleCell("Roulement piste & toucher",
+                                     float(getattr(s, "ground_gain", 0.0) or 0.0) > 0.0)
+        self.tgl_ground.setToolTip(
+            "Vibration au roulage (amplitude selon la vitesse et la surface : béton/asphalte "
+            "lisses, herbe/gravier rugueux, glace lisse) + impulsion amortie au toucher "
+            "d'atterrissage (selon la vitesse verticale). Nécessite SimConnect.")
+        self.tgl_ground.toggled.connect(win._on_ground)
+        v.addWidget(self.tgl_ground)
         self.tgl_autostart = ToggleCell("Lancer avec MSFS (exe.xml)", _autostart_enabled())
         self.tgl_autostart.setToolTip(
             "Ajoute un bloc PilotDeck dans exe.xml (MSFS Store/Steam) : MSFS démarrera "
@@ -1108,6 +1125,10 @@ class AdvancedDialog(QDialog):
         self.tgl_physics.switch.setChecked(
             bool(float(getattr(s, "physics_gain", 0.0) or 0.0) > 0.0))
         self.tgl_physics.switch.blockSignals(False)
+        self.tgl_ground.switch.blockSignals(True)
+        self.tgl_ground.switch.setChecked(
+            bool(float(getattr(s, "ground_gain", 0.0) or 0.0) > 0.0))
+        self.tgl_ground.switch.blockSignals(False)
         self.combo_out.blockSignals(True)
         self.combo_out.setCurrentIndex(max(0, self.combo_out.findData(
             str(getattr(s, "output_mode", "trackir") or "trackir"))))
