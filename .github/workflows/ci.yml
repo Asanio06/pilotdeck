@@ -13,7 +13,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Dépendances système (MediaPipe → libEGL)
-        run: sudo apt-get update -qq && sudo apt-get install -y -qq libegl1 libgl1 libglib2.0-0 libsm6 libxext6 libxrender1
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq libegl1 libgles2 libgl1 libglib2.0-0 libsm6 libxext6 libxrender1
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
