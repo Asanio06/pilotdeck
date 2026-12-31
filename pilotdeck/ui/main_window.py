@@ -919,7 +919,8 @@ class DiagnosticsDialog(QDialog):
                             f"/{float(d.get('p99', 0.0)):.1f}")
 
                 text = ("Latences ms p50/p95/p99 — attente image " + _tri("age") +
-                        " · inférence " + _tri("infer") + " · pipeline " + _tri("pipe") +
+                        " · inférence [" + str(st.get("infer_backend") or "cpu") + "] " +
+                        _tri("infer") + " · pipeline " + _tri("pipe") +
                         " · âge écriture " + _tri("write_age") + "\n\n") + text
             except Exception:
                 pass
@@ -1287,8 +1288,10 @@ class KeyCaptureDialog(QDialog):
 
 
 # -------------------------------------------------------------------- entrypoint
-def run_app() -> int:
+def run_app(gpu: bool | None = None) -> int:
     settings = Settings.load()
+    if gpu:
+        settings.infer_gpu = True      # session seulement (--gpu), non persisté
     app = QApplication.instance() or QApplication(sys.argv)
     app.setStyle("Fusion")
     app.setStyleSheet(build_qss())

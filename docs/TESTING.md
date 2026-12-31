@@ -2,7 +2,7 @@
 
 ## Automatisé (à chaque push, CI GitHub Actions)
 
-### Linux (`pytest`, 85 tests)
+### Linux (`pytest`, 88 tests)
 - `tests/test_core.py` : Pose, One-Euro, paramètres de fluidité, FSM de suivi,
   deadzone, limite douce, mapping, pipeline (auto-neutre, échelon, perte de visage,
   pause/reprise sans saut, recentrage, **vitesse estimée**, **extrapolation plafonnée**).
@@ -155,3 +155,10 @@
 - Manuel Windows : ouvrir Diagnostic → lire la ligne
   `Latences ms p50/p95/p99 — attente image … · inférence … · pipeline … · âge écriture …` ;
   après un vol, `%APPDATA%\PilotDeck\pilotdeck.log` contient des lignes `latences — …` / 60 s.
+
+## 0.13.0
+- `tests/test_infer.py` : `infer_gpu` désactivé par défaut ; backend `cpu` par défaut ; tentative
+  GPU jamais fatale (repli CPU, `detect()` ne lève pas).
+- Mesures ROI crop (aucun gain + translation cassée) : voir RELEASE_NOTES 0.13.0.
+- Manuel Windows : `--bench-infer 120` puis `--bench-infer 120 --gpu` → comparer p50/p95 et le
+  backend ; lancer l'app avec `--gpu` si le GPU est plus rapide et stable.

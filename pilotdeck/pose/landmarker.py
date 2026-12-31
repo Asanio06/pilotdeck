@@ -98,16 +98,23 @@ def matrix_to_pose(matrix) -> Pose:
 
 
 class HeadLandmarker:
-    """Wrapper MediaPipe Face Landmarker (mode VIDEO, une seule tête)."""
+    """Wrapper MediaPipe Face Landmarker (mode VIDEO, une seule tête).
 
-    def __init__(self, model_path: str | Path):
+    ``prefer_gpu`` tente le delegate GPU MediaPipe ; en cas d'échec (pas de contexte GL,
+    version de pilote…) on retombe silencieusement sur le delegate CPU. ``backend`` expose
+    le delegate réellement actif ("cpu" / "gpu") — affiché dans le Diagnostic.
+    """
+
+    def __init__(self, model_path: str | Path, prefer_gpu: bool = False):
         import mediapipe as mp
         from mediapipe.tasks import python as mp_python
         from mediapipe.tasks.python import vision
 
         self._mp = mp
-        options = vision.FaceLandmarkerOptions(
-            base_options=mp_python.BaseOptions(model_asset_path=str(model_path)),
+        self._mp_python = mp_python
+        self._vision = vision
+        self.model_path = str(model_path)
+        self._options: dict = dict(
             running_mode=vision.RunningMode.VIDEO,
             num_faces=1,
             min_face_detection_confidence=0.4,
@@ -116,14 +123,46 @@ class HeadLandmarker:
             output_facial_transformation_matrixes=True,
             output_face_blendshapes=False,
         )
-        self._lm = vision.FaceLandmarker.create_from_options(options)
+        self.backend = "cpu"
+        self._lm = None
+        if prefer_gpu:
+            try:
+                self._lm = self._create(mp_python.BaseOptions.Delegate.GPU)
+                self.backend = "gpu"
+            except Exception:
+                self._lm = None
+        if self._lm is None:
+            self._lm = self._create()
+            self.backend = "cpu"
         self._last_ts = 0
         self.last_box: Optional[tuple[float, float, float, float]] = None
         self.last_gaze: Optional[tuple[float, float]] = None
-        self.model_path = str(model_path)
+
+    def _create(self, delegate=None):
+        base = self._mp_python.BaseOptions(model_asset_path=self.model_path)
+        if delegate is not None:
+            base = self._mp_python.BaseOptions(model_asset_path=self.model_path,
+                                               delegate=delegate)
+        options = self._vision.FaceLandmarkerOptions(base_options=base, **self._options)
+        return self._vision.FaceLandmarker.create_from_options(options)
 
     def detect(self, rgb: np.ndarray, ts_ms: int) -> Optional[Pose]:
-        """Renvoie la pose ou None si aucun visage."""
+        """Renvoie la pose ou None si aucun visage (repli CPU si le GPU échoue en vol)."""
+        try:
+            return self._detect(rgb, ts_ms)
+        except Exception:
+            if self.backend != "gpu":
+                raise
+            try:
+                self.close()
+            except Exception:
+                pass
+            self.backend = "cpu"
+            self._last_ts = 0
+            self._lm = self._create()
+            return self._detect(rgb, ts_ms)
+
+    def _detect(self, rgb: np.ndarray, ts_ms: int) -> Optional[Pose]:
         ts = max(int(ts_ms), self._last_ts + 1)
         self._last_ts = ts
         rgb = np.ascontiguousarray(rgb)

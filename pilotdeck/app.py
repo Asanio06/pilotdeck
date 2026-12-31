@@ -374,7 +374,9 @@ class Engine:
     def _run(self) -> None:  # pragma: no cover - temps réel / matériel
         boost_current_thread(1)
         try:
-            self.landmarker = HeadLandmarker(self.model_path)
+            self.landmarker = HeadLandmarker(
+                self.model_path,
+                prefer_gpu=bool(getattr(self.settings, "infer_gpu", False)))
         except Exception as exc:
             with self._status_lock:
                 self._status["state"] = "error"
@@ -466,6 +468,7 @@ class Engine:
                     "box": getattr(self.landmarker, "last_box", None),
                     "latency_ms": float(self._lat_ema),
                     "pace_jitter_ms": float(self._pace_ema),
+                    "infer_backend": str(getattr(self.landmarker, "backend", "") or ""),
                     "writer": getattr(self.writer, "name", "null"),
                 })
 

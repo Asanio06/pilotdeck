@@ -3,6 +3,17 @@
 Le format suit [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) et
 [SemVer](https://semver.org/lang/fr/).
 
+## [0.13.0] — 2026-12-31
+
+### Ajouté (issue #19 — inférence)
+- `HeadLandmarker(..., prefer_gpu=)` : tentative **delegate GPU** MediaPipe + **repli CPU**
+  (création et en vol) ; attribut `backend` ; réglage `infer_gpu` (off par défaut), CLI `--gpu`.
+- Diagnostic : `inférence [cpu|gpu] p50/p95/p99` ; statut `infer_backend`.
+- `pilotdeck/bench.py` + CLI **`--bench-infer [N]`** (p50/p95/p99, visage détecté, débit,
+  âge image au départ).
+- Mesures publiées (ROI crop : aucun gain + translation cassée ; 480 vs 640 : aucun effet).
+- `tests/test_infer.py` (3) → 88 tests.
+
 ## [0.12.0] — 2026-12-31
 
 ### Ajouté (issue #18 — instrumentation)
@@ -261,3 +272,4 @@ Première version utilisable.
 [0.11.0]: https://github.com/Asanio06/pilotdeck/releases/tag/v0.11.0
 [0.11.1]: https://github.com/Asanio06/pilotdeck/releases/tag/v0.11.1
 [0.12.0]: https://github.com/Asanio06/pilotdeck/releases/tag/v0.12.0
+[0.13.0]: https://github.com/Asanio06/pilotdeck/releases/tag/v0.13.0

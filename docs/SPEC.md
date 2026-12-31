@@ -1,4 +1,4 @@
-# Spécification — PilotDeck 0.12.0
+# Spécification — PilotDeck 0.13.0
 
 > Head tracking webcam pour Microsoft Flight Simulator 2020 / 2024.
 > Ce document fixe le périmètre de la version 0.2.0 (« première version utilisable »),
@@ -319,3 +319,18 @@ sans laisser de trace dans le registre à la fermeture.
 | FR-89 | L'Engine alimente 5 étages — attente image (`t0 − frame.ts`), inférence, pipeline, âge à l'écriture, gigue de cadence — exposés dans `snapshot()["stages"]` | revue `app.py` |
 | FR-90 | Le Diagnostic affiche `Latences ms p50/p95/p99 — …` ; le journal consigne `latences — …` toutes les 60 s | revue `ui/main_window.py`, `app.py` |
 | FR-91 | `scripts/bench_pipeline.py` : bruit repos, échelon t50/t90, sinus 1 Hz (amplitude/corrélation/retard), rampe 300°/s, glitch 45° ; options `--smoothing`, `--json` | exécution (tableau dans RELEASE_NOTES) |
+
+---
+
+## 23. Ajouts 0.13.0 — inférence : delegate GPU + banc `--bench-infer` (#19)
+
+Revue empirique préalable (cadre 640×360, image de test MediaPipe, CPU 2 vCPU) : ROI crop 16,4 ms
+vs plein 15,5 ms (aucun gain) et translation 6DoF cassée (t_z −78 → −25 cm) ; entrée 480×270
+sans effet (15,4 ms) → ROI crop abandonné, piste GPU retenue.
+
+| ID | Exigence | Vérification |
+|---|---|---|
+| FR-92 | `HeadLandmarker(prefer_gpu=…)` tente le delegate GPU, repli CPU à la création ET en vol ; `backend` ∈ {"cpu","gpu"} ; `detect()` ne lève jamais en mode GPU | `tests/test_infer.py` |
+| FR-93 | Réglage `Settings.infer_gpu` (défaut False) ; CLI `--gpu` (session only) | `test_infer_gpu_default_is_off`, revue CLI |
+| FR-94 | Diagnostic : `inférence [cpu|gpu] p50/p95/p99` ; statut `infer_backend` | revue UI/app |
+| FR-95 | `python -m pilotdeck --bench-infer [N] [--gpu]` : p50/p95/p99, moyenne, visage détecté, débit, âge image au départ ; sortie propre si caméra absente | exécution manuelle sur Windows |

@@ -56,6 +56,11 @@ def _main(argv: list[str] | None = None) -> int:
     parser.add_argument("--image", default=None, help="image de test pour --self-test")
     parser.add_argument("--json", default=None, help="écrit le rapport de --self-test en JSON")
     parser.add_argument("--no-gui", action="store_true", help="n'ouvre pas l'interface")
+    parser.add_argument("--bench-infer", nargs="?", const=120, type=int, default=None,
+                        metavar="N",
+                        help="mesure N images caméra dans MediaPipe (p50/p95 ms), sans UI")
+    parser.add_argument("--gpu", action="store_true",
+                        help="tente le delegate GPU MediaPipe (repli CPU automatique — expérimental)")
     parser.add_argument("--verbose", "-v", action="store_true",
                         help="journal détaillé dans pilotdeck.log (aussi : PILOTDECK_VERBOSE=1)")
     args = parser.parse_args(argv)
@@ -82,8 +87,16 @@ def _main(argv: list[str] | None = None) -> int:
         parser.print_help()
         return 0
 
+    if args.bench_infer is not None:
+        import os
+        from .bench import bench_infer
+        rc = bench_infer(int(args.bench_infer), gpu=bool(args.gpu))
+        sys.stdout.flush()
+        sys.stderr.flush()
+        os._exit(rc)   # évite le bruit de fermeture du runtime MediaPipe
+
     from .ui.main_window import run_app
-    return run_app()
+    return run_app(gpu=True if args.gpu else None)
 
 
 if __name__ == "__main__":
