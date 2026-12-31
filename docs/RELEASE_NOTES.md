@@ -52,4 +52,5 @@ un âge faux : d'où le mouvement « saccadé » même après les correctifs de 
   écrivain NPClient.
 
 ## Tests
-- 5 nouveaux (`tests/test_fluidity.py`) → **78 tests**. Auto-test 15/15 source, 19/19 gelé.
+- 6 nouveaux (`tests/test_fluidity.py` + réglage 720p90 dans `tests/test_camera.py`) → **79 tests**.
+  Auto-test 15/15 source, 19/19 gelé. Détail de la revue (5 passes) : `docs/FLUIDITY-REVIEW.md`.

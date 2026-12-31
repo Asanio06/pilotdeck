@@ -19,7 +19,7 @@ Le format suit [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) et
 - **Zone morte** : défaut 1,5° → 0,4°, presets 0,3–0,6°, migration `schema` 1 des réglages.
 - **Caméra** : 1280×720@90 tenté en premier (repli 60/30) ; **UI** : `QTimer.PreciseTimer`, tick
   ignoré si fenêtre cachée/minimisée.
-- `tests/test_fluidity.py` (5) → 78 tests.
+- `tests/test_fluidity.py` (5) + test 720p90 conditionnel (`test_camera.py`) → 79 tests.
 
 ## [0.10.0] — 2026-12-31
 

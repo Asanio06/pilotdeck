@@ -141,6 +141,9 @@
 - `tests/test_fluidity.py` : plafond de coupure 1€, plage de `smoothing_params`, porte
   d'outliers (tenue puis resynchronisation), mouvement rapide plausible accepté, migration
   de la zone morte (1,5° → 0,4°, valeurs personnalisées intactes).
+- `tests/test_camera.py` : 720p90 en premier choix seulement si `camera_fps ≥ 60`.
+- Simulation chiffrée (revue passe 2, `docs/FLUIDITY-REVIEW.md`) : σ repos 0,036° pour
+  σ_in 0,15° ; échelon t90 117 ms ; sinus 1 Hz : retard 33/50/67 ms ; 0 rejet à 300°/s.
 - Manuel Windows : vérifier dans Diagnostic la gigue de cadence (< 0,5 ms) ; comparer
   `Fluidité` 40 / 60 ; vérifier que la caméra annonce 60 ou 90 ips (jamais 30) ;
   tester en jeu un pan rapide (plus de saut au retournement).
