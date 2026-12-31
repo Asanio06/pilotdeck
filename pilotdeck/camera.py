@@ -163,32 +163,46 @@ class CameraStream(threading.Thread):
 
     @staticmethod
     def _measure_fps(cap, target: float = 60.0) -> float:
-        """Ips réels de la caméra ouverte : jette 2 images, chronomètre 1re → Nème image.
+        """Ips réels de la caméra ouverte : chauffe, puis chronomètre 1re → Nème image.
 
-        - on n'inclut pas la latence d'ouverture/chauffe (2 grabs jetés) ;
+        - **chauffe tolérante** : jusqu'à 1,2 s pour obtenir 2 images (après un changement de
+          format DirectShow redémarre le flux et renvoie parfois quelques ``grab()`` False) ;
         - sortie anticipée dès 6 images si le débit dépasse déjà 80 % de la cible ;
-        - **rejet anticipé** dès 8 images si le débit est sous 72 % de la cible (inutile
-          d'attendre 0,9 s pour un format qui n'y arrivera pas) ;
+        - **rejet anticipé** dès 8 images si le débit est sous 72 % de la cible ;
+        - tolère jusqu'à 8 échecs de grab consécutifs pendant la mesure ;
         - fenêtre max 0,9 s / 24 images. Utilise grab() (pas de décodage) pour ne pas
           mesurer le coût du décodage JPEG.
         """
-        try:
-            for _ in range(2):
-                if not cap.grab():
-                    return 0.0
-        except Exception:
+        deadline = time.perf_counter() + 1.2
+        got = 0
+        while time.perf_counter() < deadline and got < 2:
+            try:
+                if cap.grab():
+                    got += 1
+                else:
+                    time.sleep(0.01)
+            except Exception:
+                return 0.0
+        if got < 2:
             return 0.0
         t_first = None
         t_last = None
         n = 0
+        misses = 0
         started = time.perf_counter()
         need = fps_threshold(int(target))
         while n < 24 and time.perf_counter() - started < 0.9:
             try:
-                if not cap.grab():
-                    break
+                ok = cap.grab()
             except Exception:
                 break
+            if not ok:
+                misses += 1
+                if misses > 8:
+                    break
+                time.sleep(0.005)
+                continue
+            misses = 0
             now = time.perf_counter()
             if t_first is None:
                 t_first = now
@@ -226,32 +240,121 @@ class CameraStream(threading.Thread):
                 out.append(cfg)
         return out
 
-    def _open(self) -> Optional[cv2.VideoCapture]:
-        """Essaie les backends × formats (UNE ouverture par backend), mesure les ips réels.
+    # ------------------------------------------------------------- cache de format
+    @staticmethod
+    def _choice_path():
+        try:
+            from .config import config_dir
+            return config_dir() / "camera_choice.json"
+        except Exception:
+            return None
 
-        Une seule ouverture du device par backend : les formats sont appliqués sur le même
-        handle (l'ouverture DirectShow coûte ~0,5–2 s ; rouvrir pour chaque candidat rendait
-        la détection lente au lancement). Accepte dès que le débit mesuré atteint 80 % de la
-        cible (60 → 48, 30 → 24). Aucun format accepté sans mesure. Si rien n'atteint la
-        cible, on rouvre le meilleur mesuré. Essais + durées consignés dans ``self._notes``.
+    @classmethod
+    def _load_choice(cls) -> Optional[dict]:
+        """Dernier format accepté pour cette machine (accélère les lancements suivants)."""
+        path = cls._choice_path()
+        if path is None:
+            return None
+        try:
+            import json
+            data = json.loads(path.read_text(encoding="utf-8"))
+            if isinstance(data, dict) and int(data.get("width", 0)) > 0 \
+                    and int(data.get("fps", 0)) > 0:
+                return data
+        except Exception:
+            pass
+        return None
+
+    @classmethod
+    def _save_choice(cls, backend_name: str, cfg: tuple[int, int, int]) -> None:
+        path = cls._choice_path()
+        if path is None:
+            return
+        try:
+            import json
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(json.dumps({"backend": str(backend_name),
+                                        "width": int(cfg[0]), "height": int(cfg[1]),
+                                        "fps": int(cfg[2])}), encoding="utf-8")
+        except Exception:
+            pass
+
+    def _open_capture(self, backend: int, cfg: tuple[int, int, int]):
+        """Ouvre la caméra en passant le format AU CONSTRUCTEUR (une seule négociation).
+
+        ``cv2.VideoCapture(index, api, [FOURCC, W, H, FPS])`` applique tout à l'ouverture ;
+        s'il refuse (vieux build OpenCV ou driver) on retombe sur l'ouverture simple, puis
+        ``_apply`` sera appelé par l'appelant (``preset=False``).
+        """
+        w, h, fps = (int(cfg[0]), int(cfg[1]), int(cfg[2]))
+        try:
+            cap = cv2.VideoCapture(self.index, backend, [
+                cv2.CAP_PROP_FOURCC, cv2.VideoWriter_fourcc(*"MJPG"),
+                cv2.CAP_PROP_FRAME_WIDTH, w,
+                cv2.CAP_PROP_FRAME_HEIGHT, h,
+                cv2.CAP_PROP_FPS, fps,
+            ])
+            if cap is not None and cap.isOpened():
+                aw = int(cap.get(cv2.CAP_PROP_FRAME_WIDTH))
+                ah = int(cap.get(cv2.CAP_PROP_FRAME_HEIGHT))
+                if aw == w and ah == h:
+                    return cap, True
+                cap.release()
+        except Exception:
+            pass
+        try:
+            return cv2.VideoCapture(self.index, backend), False
+        except Exception:
+            return None, False
+
+    def _open(self) -> Optional[cv2.VideoCapture]:
+        """Essaie les backends × formats (ouverture avec format au constructeur), mesure les ips.
+
+        Le format qui a réussi la dernière fois (``camera_choice.json``) est réessayé en
+        premier avec son backend : relance rapide. Une seule ouverture par backend ; les
+        formats suivants sont appliqués sur le même handle. Accepte dès que le débit mesuré
+        atteint 80 % de la cible (60 → 48, 30 → 24). Aucun format accepté sans mesure. Si
+        rien n'atteint la cible, on rouvre le meilleur mesuré. Essais + durées dans
+        ``self._notes``.
         """
         last_err = ""
         best: Optional[tuple[float, int, tuple[int, int, int]]] = None  # (fps, backend, cfg)
         self._notes = []
-        for backend in _backends():
+
+        cfgs = self._configs()
+        backends = list(_backends())
+        choice = self._load_choice()
+        if choice:
+            try:
+                pref = (int(choice.get("width")), int(choice.get("height")),
+                        int(choice.get("fps")))
+            except (TypeError, ValueError):
+                pref = None
+            if pref is not None and 320 <= pref[0] <= 4096 and 120 <= pref[1] <= 2160 \
+                    and 15 <= pref[2] <= 240:
+                if pref in cfgs:
+                    cfgs.remove(pref)
+                cfgs.insert(0, pref)
+                bname_pref = str(choice.get("backend") or "")
+                backends.sort(key=lambda b: 0 if _backend_name(b) == bname_pref else 1)
+
+        for backend in backends:
             bname = _backend_name(backend)
             t_open = time.perf_counter()
-            cap = cv2.VideoCapture(self.index, backend)
-            if not cap.isOpened():
+            cap, preset = self._open_capture(backend, cfgs[0])
+            if cap is None or not cap.isOpened():
                 last_err = f"caméra {self.index} impossible à ouvrir ({bname})"
-                cap.release()
+                if cap is not None:
+                    cap.release()
                 continue
             self._notes.append(
-                f"{bname} : ouverture en {(time.perf_counter() - t_open) * 1000.0:.0f} ms")
-            for (w, h, fps) in self._configs():
+                f"{bname} : ouverture en {(time.perf_counter() - t_open) * 1000.0:.0f} ms"
+                + (" (format au constructeur)" if preset else ""))
+            for idx, (w, h, fps) in enumerate(cfgs):
                 t0 = time.perf_counter()
                 try:
-                    self._apply(cap, w, h, fps)
+                    if idx > 0 or not preset:
+                        self._apply(cap, w, h, fps)
                     ok, frame = cap.read()
                     if not ok or frame is None:
                         last_err = (f"caméra {self.index} ouverte mais aucune image "
@@ -270,6 +373,7 @@ class CameraStream(threading.Thread):
                 need = fps_threshold(int(fps))
                 if fps_est >= need:
                     self._set_actual(aw, ah, af, bname, fps_est)
+                    self._save_choice(bname, (w, h, fps))
                     return cap
                 if best is None or fps_est > best[0]:
                     best = (fps_est, backend, (w, h, fps))

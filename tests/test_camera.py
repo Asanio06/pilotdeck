@@ -61,3 +61,37 @@ def test_measure_fps_rejects_early_slow_format():
     elapsed = time.perf_counter() - t0
     assert fps < 45.0
     assert elapsed < 0.65          # rejet anticipé (sinon la boucle allait jusqu'à 0,9 s)
+
+
+class _FlakyCap:
+    """grab() renvoie False les ``drops`` premiers appels (redémarrage DSHOW), puis marche."""
+
+    def __init__(self, period, drops=2):
+        self.period = period
+        self.drops = drops
+        self.next = time.perf_counter()
+
+    def grab(self):
+        self.next += self.period
+        delay = self.next - time.perf_counter()
+        if delay > 0:
+            time.sleep(delay)
+        if self.drops > 0:
+            self.drops -= 1
+            return False
+        return True
+
+
+def test_measure_fps_tolerates_transient_failed_grabs():
+    fps = CameraStream._measure_fps(_FlakyCap(1 / 100.0, drops=3), target=60.0)
+    assert fps > 70.0               # chauffe tolérante : les grab False transitoires n'annulent pas
+
+
+def test_choice_cache_roundtrip(tmp_path, monkeypatch):
+    import pilotdeck.config as cfg
+
+    monkeypatch.setattr(cfg, "config_dir", lambda: tmp_path)
+    assert CameraStream._load_choice() is None
+    CameraStream._save_choice("DirectShow", (1280, 720, 60))
+    assert CameraStream._load_choice() == {
+        "backend": "DirectShow", "width": 1280, "height": 720, "fps": 60}

@@ -3,6 +3,16 @@
 Le format suit [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) et
 [SemVer](https://semver.org/lang/fr/).
 
+## [0.18.0] — 2026-12-31
+
+### Corrigé (négociation caméra lente : 4,7 s par candidat, « mesuré 0 ips »)
+- `_open_capture()` : format passé au constructeur `cv2.VideoCapture(index, api, [FOURCC, W, H, FPS])`
+  → une seule négociation DirectShow au lieu de 4 `cap.set()` (~4,7 s par candidat).
+- `_measure_fps` : chauffe tolérante (1,2 s pour 2 images ; grab False transitoires ignorés,
+  jusqu'à 8 échecs consécutifs) au lieu de rendre 0 au premier grab raté.
+- Cache `camera_choice.json` (backend + format acceptés) réessayé en premier au lancement.
+- `tests/test_camera.py` +2 → 111 tests.
+
 ## [0.17.0] — 2026-12-31
 
 ### Corrigé (détection caméra au lancement)
@@ -323,3 +333,4 @@ Première version utilisable.
 [0.15.0]: https://github.com/Asanio06/pilotdeck/releases/tag/v0.15.0
 [0.16.0]: https://github.com/Asanio06/pilotdeck/releases/tag/v0.16.0
 [0.17.0]: https://github.com/Asanio06/pilotdeck/releases/tag/v0.17.0
+[0.18.0]: https://github.com/Asanio06/pilotdeck/releases/tag/v0.18.0

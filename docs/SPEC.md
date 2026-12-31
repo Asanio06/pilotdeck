@@ -1,4 +1,4 @@
-# Spécification — PilotDeck 0.17.0
+# Spécification — PilotDeck 0.18.0
 
 > Head tracking webcam pour Microsoft Flight Simulator 2020 / 2024.
 > Ce document fixe le périmètre de la version 0.2.0 (« première version utilisable »),
@@ -378,3 +378,14 @@ sans effet (15,4 ms) → ROI crop abandonné, piste GPU retenue.
 | FR-109 | `_open()` : une seule ouverture `VideoCapture` par backend, formats appliqués sur le même handle ; notes avec durées (ouverture + chaque essai en ms) | revue `camera.py` ; `camera.log` |
 | FR-110 | `_measure_fps` : rejet anticipé à 8 images si débit < 72 % de la cible (test 30 ips vs cible 90 → < 0,65 s) | `test_measure_fps_rejects_early_slow_format` |
 | FR-111 | `wait_ready(6.0)` et journal « négociation encore en cours » si non prête (pas d'erreur affichée à tort) | revue `app.start` |
+
+---
+
+## 28. Correctif 0.18.0 — négociation caméra en un appel, chauffe tolérante, format mémorisé
+
+| ID | Exigence | Vérification |
+|---|---|---|
+| FR-112 | `_open_capture()` : `cv2.VideoCapture(index, api, [FOURCC MJPG, W, H, FPS])` ; `_apply()` sauté si le format obtenu correspond ; note « (format au constructeur) » | revue `camera.py` ; `camera.log` |
+| FR-113 | `_measure_fps` : chauffe jusqu'à 1,2 s pour 2 images, tolère 8 grab() False consécutifs en mesure (ne renvoie plus 0 au premier échec) | `test_measure_fps_tolerates_transient_failed_grabs` |
+| FR-114 | Cache `camera_choice.json` (backend, width, height, fps) : écrit au succès, réessayé en premier (backend trié d'abord) | `test_choice_cache_roundtrip` ; revue `_open` |
+| FR-115 | La boucle de réessai (1 s) reste le filet de sécurité quand `_open()` échoue | revue `camera.run` |

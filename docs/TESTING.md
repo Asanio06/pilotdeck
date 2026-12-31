@@ -2,7 +2,7 @@
 
 ## Automatisé (à chaque push, CI GitHub Actions)
 
-### Linux (`pytest`, 109 tests)
+### Linux (`pytest`, 111 tests)
 - `tests/test_core.py` : Pose, One-Euro, paramètres de fluidité, FSM de suivi,
   deadzone, limite douce, mapping, pipeline (auto-neutre, échelon, perte de visage,
   pause/reprise sans saut, recentrage, **vitesse estimée**, **extrapolation plafonnée**).
@@ -193,3 +193,9 @@
 - Manuel Windows : lancer PilotDeck avec la Brio → la caméra doit être prête en ~1–2 s ;
   `camera.log` montre « DSHOW : ouverture en … ms » puis un seul essai « 1280×720@60 → …, mesuré
   60 ips (… ms) ».
+
+## 0.18.0
+- `tests/test_camera.py` : chauffe tolérante (grab False transitoires) ; cache
+  `camera_choice.json` (aller-retour).
+- Manuel Windows : premier lancement → ouverture en ~1 s puis un seul essai mesuré ~60 ips ;
+  deuxième lancement → `camera_choice.json` réessayé d'abord (même une seule ligne de note).
