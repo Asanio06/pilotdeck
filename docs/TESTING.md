@@ -2,7 +2,7 @@
 
 ## Automatisé (à chaque push, CI GitHub Actions)
 
-### Linux (`pytest`, 73 tests)
+### Linux (`pytest`, 79 tests)
 - `tests/test_core.py` : Pose, One-Euro, paramètres de fluidité, FSM de suivi,
   deadzone, limite douce, mapping, pipeline (auto-neutre, échelon, perte de visage,
   pause/reprise sans saut, recentrage, **vitesse estimée**, **extrapolation plafonnée**).

@@ -98,11 +98,20 @@ x droite, y **haut**, z vers le spectateur (la matrice est en cm) :
 Chaque axe est inversible dans l'UI (mode Avancé) pour rattraper toute différence de convention.
 
 ### 5. Fluidité
-- **Dernière image seulement** : la caméra publie un `Frame` (image + `time.monotonic()`) ;
+- **Dernière image seulement** : la caméra publie un `Frame` (image + `time.perf_counter()`,
+  horloge QPC ~100 ns — jamais `time.monotonic()`, quantifié à 15,6 ms en Python 3.12/Windows) ;
   l'engine ne traite jamais une image en retard (pas de file).
-- **One-Euro par axe** (rotations et translations séparées) : `min_cutoff` de 3,2 Hz
-  (Fluidité 0) à 0,35 Hz (Fluidité 100), `beta` de 0,12 à 0,015.
-- **Mapping** : deadzone soustractive → gain → `limit·tanh(gain·v/limit)`.
+- **One-Euro par axe** (rotations et translations séparées, `d_cutoff` 1 Hz) :
+  `min_cutoff` de 3,0 Hz (Fluidité 0) à 0,55 Hz (Fluidité 100), `beta` de 0,10 à 0,015
+  Hz/(°/s) ; à 40 % → 1,52 Hz / 0,047. Coupure **plafonnée par axe** (`max_cutoff` :
+  14/14/10 Hz rotations, 8/8/6 Hz translations) pour ne jamais laisser passer le bruit.
+- **Porte d'outliers** : un saut > max(12°, 400°/s·dt + 8°) est ignoré (pose tenue) ;
+  3 rejets consécutifs → resynchronisation ; reset à la perte/pause/reprise.
+- **Mapping** : deadzone soustractive (défaut 0,4°) → expo → courbes → gain →
+  `limit·tanh(gain·v/limit)`.
+- **Sortie 120 Hz** : échéance absolue + attente hybride (wait + micro-attente 1,2 ms, MMCSS
+  « Pro Audio ») ; extrapolation **bornée à 1 trame (16,7 ms)**, âge max 50 ms, désactivée
+  sous 15°/s ; vitesse EMA 0,85/0,15 bornée ±500°/s.
 - **Pertes de visage** : gel de la dernière pose (aucun saut), reprise avec un offset
   qui décroît exponentiellement en ~0,3 s.
 - **Pause** : la sortie est mise à zéro (MSFS retire le tracking → vue recentrée) ;
@@ -140,26 +149,26 @@ seuils 62 / 215) → position de vol (pose neutre capturée). `wizard_done` pers
 - Camera API 2024 (bêta, caméra add-on) : docs.flightsimulator.com/msfs2024/.../camera-api/
 
 
-## 8. Boucle de sortie 120 Hz et extrapolation (0.3.0)
+## 8. Boucle de sortie 120 Hz et extrapolation (0.3.0, bornée depuis 0.11.0)
 
 ```
 _run (traitement)                         _writer_loop (sortie)
   frame (capture t=ts) ──► MediaPipe          toutes les 8,33 ms :
        │                                          lire slot (pose, vel, ts, paused)
        ▼                                          age = now - ts
-  pipeline.process(pose, ts)  ──► slot           pose' = extrapolate(pose, vel, age, 75 ms)
+  pipeline.process(pose, ts)  ──► slot           pose' = extrapolate(pose, vel, age, 16,7 ms)
    (One-Euro, mapping, vitesse)                  writer.write(pose')   // FT_SharedMem
 ```
 
-- Le pipeline est horodaté au **temps de capture** de l'image (`frame.ts`) : la pose produite
-  décrit la tête à cet instant, même si l'inférence a pris 5–30 ms.
-- La vitesse est estimée sur la pose mappée (différences amorties 0,6/0,4, bornes ±720°/s et
-  ±2500 mm/s) et stockée dans le slot avec la pose.
-- Le thread de sortie lit le slot à 120 Hz et ajoute `vel × min(age, 75 ms)` ; si l'échantillon
-  est trop vieux (> 100 ms, caméra morte) il écrit la pose figée. Un seul écrivain.
+- Le pipeline est horodaté au **temps de capture** de l'image (`frame.ts`, `perf_counter`) :
+  la pose produite décrit la tête à cet instant, même si l'inférence a pris 5–20 ms.
+- La vitesse est estimée sur la pose mappée (EMA 0,85/0,15 ≈ 1,5 Hz, bornes ±500°/s et
+  ±1500 mm/s) et stockée dans le slot avec la pose.
+- Le thread de sortie lit le slot à 120 Hz et ajoute `vel × min(age, 16,7 ms)` (une trame
+  caméra ; âge max 50 ms, rien sous 15°/s). Au-delà, la pose est figée. Un seul écrivain.
 - En pause : le thread écrit la pose nulle (MSFS retire le tracking → vue recentrée).
-- Résultat : plus de saccades dues au 30/60 ips de la caméra, et une latence perçue réduite
-  sans augmenter le jitter (l'extrapolation est nulle au repos car la vitesse estimée ≈ 0).
+- Résultat : la latence résiduelle d'une trame est compensée sans sur-élan ni saut de
+  ré-ancrage (l'extrapolation est nulle au repos car la vitesse estimée ≈ 0).
 
 ## 9. Raccourcis rebindables (0.3.0)
 

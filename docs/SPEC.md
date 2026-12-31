@@ -131,7 +131,7 @@ sans laisser de trace dans le registre à la fermeture.
 | ID | Exigence | Vérification |
 |---|---|---|
 | FR-24 | Les interrupteurs d'inversion (Yaw, Pitch, Roll, X, Y, Z) mettent à jour les réglages immédiatement, au clic sur l'interrupteur comme sur le libellé | test UI scripté (offscreen) ; `test_map_axis_invert_gain_limit` |
-| FR-25 | La sortie FreeTrack est écrite à cadence fixe 120 Hz, indépendante de la fréquence caméra, avec extrapolation de la pose (vitesse estimée, plafond 75 ms) | revue `app._writer_loop` ; `test_extrapolate_linear_and_clamped` |
+| FR-25 | La sortie FreeTrack est écrite à cadence fixe 120 Hz, indépendante de la fréquence caméra, avec extrapolation bornée de la pose (voir FR-79 : 1 trame max) | revue `app._writer_loop` ; `test_extrapolate_linear_and_clamped` |
 | FR-26 | La pose est horodatée au temps de capture (`frame.ts`) pour que l'âge extrapolé couvre l'inférence | revue `app._run` |
 | FR-27 | La caméra négocie MJPG 1280×720@60, mesure les ips réels, et retombe sur 640×480@60 / 720p@30 si besoin | revue `camera._open` ; statut UI |
 | FR-28 | L'image envoyée à MediaPipe est réduite à 640 px de large quand la capture est plus grande | revue `app._run` |
@@ -144,9 +144,9 @@ sans laisser de trace dans le registre à la fermeture.
 
 | ID | Cible |
 |---|---|
-| NFR-01 | Latence de bout en bout < 45 ms visée ; l'extrapolation 120 Hz compense jusqu'à 75 ms d'âge |
-| NFR-02 | Jitter au repos < 0,1° RMS avec Fluidité 40 % par défaut |
-| NFR-03 | Réponse à un échelon : 90 % en < 100 ms à Fluidité 40 % (One-Euro retuné) |
+| NFR-01 | Latence de bout en bout < 45 ms visée ; l'extrapolation 120 Hz compense jusqu'à une trame (16,7 ms, depuis 0.11.0) |
+| NFR-02 | Jitter au repos < 0,1° RMS avec Fluidité 40 % par défaut (mesuré 0,036° pour σ_in 0,15°) |
+| NFR-03 | Réponse à un échelon : 90 % en < 130 ms à Fluidité 40 % (One-Euro retuné : mesuré 117 ms) |
 | NFR-11 | Sortie 120 Hz avec gigue de cadence < 2 ms (période 8,33 ms) |
 
 

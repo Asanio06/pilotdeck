@@ -43,3 +43,10 @@ def test_measure_fps_handles_dead_camera():
         def grab(self):
             return False
     assert CameraStream._measure_fps(Dead(), target=60.0) == 0.0
+
+
+def test_configs_prefers_720p90_when_60_requested():
+    got = CameraStream(0, 1280, 720, 60)._configs()
+    assert got[0] == (1280, 720, 90)
+    assert (1280, 720, 60) in got and (640, 480, 30) in got
+    assert CameraStream(0, 1280, 720, 30)._configs()[0] == (1280, 720, 30)

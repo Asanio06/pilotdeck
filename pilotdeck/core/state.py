@@ -12,7 +12,7 @@ class TrackingState(str, Enum):
 
 
 class TrackingFSM:
-    """Horloge en secondes (time.monotonic()).
+    """Horloge en secondes (time.perf_counter(), haute résolution sous Windows).
 
     - visage présent      -> TRACKING
     - absent <= hold_s    -> UNCERTAIN

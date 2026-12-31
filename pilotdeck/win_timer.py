@@ -84,7 +84,7 @@ def mmcss_begin(task: str = "Pro Audio") -> int:
         handle = avrt.AvSetMmThreadCharacteristicsW(task, ctypes.byref(idx))
         if handle:
             avrt.AvSetMmThreadPriority(handle, 1)   # AVRT_PRIORITY_HIGH
-            return int(ctypes.cast(handle, ctypes.c_void_p).value or 0)
+            return int(getattr(handle, "value", handle) or 0)
     except Exception:
         pass
     return 0

@@ -211,9 +211,12 @@ class CameraStream(threading.Thread):
 
     def _configs(self) -> list[tuple[int, int, int]]:
         out: list[tuple[int, int, int]] = []
-        # 720p@90 en premier choix (la Brio 4K le supporte) : plus de mesures par seconde =
-        # mouvement rapide moins « en escalier ». Repli automatique sur 60/30 si refusé.
-        for cfg in ((1280, 720, 90), (self.width, self.height, self.fps), (1280, 720, 60),
+        # 720p@90 en premier choix quand l'utilisateur demande ≥ 60 ips (la Brio 4K le
+        # supporte) : plus de mesures par seconde = mouvement rapide moins « en escalier ».
+        # Repli automatique sur 60/30 si refusé ou si le débit mesuré < 80 % de la cible.
+        if self.fps >= 60:
+            out.append((1280, 720, 90))
+        for cfg in ((self.width, self.height, self.fps), (1280, 720, 60),
                     (640, 480, 60), (1280, 720, 30), (640, 480, 30)):
             if cfg not in out:
                 out.append(cfg)
