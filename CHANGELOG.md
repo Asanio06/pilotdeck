@@ -3,6 +3,15 @@
 Le format suit [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) et
 [SemVer](https://semver.org/lang/fr/).
 
+## [0.11.1] — 2026-12-31
+
+### Corrigé (revue n°2 de la fluidité)
+- **Curseur Fluidité en vol** : `PoseSmoother.set_smoothing` conserve l'état interne des filtres
+  (`x`, `dx`, `y`) — déplacer le curseur ne provoque plus de saut sur la mesure brute.
+- **Migration des profils avion** : la migration zone morte 1,5° → 0,4° s'applique aussi aux
+  `profiles` par avion (valeurs personnalisées intactes).
+- Tests : +2 → 81.
+
 ## [0.11.0] — 2026-12-31
 
 ### Corrigé (fluidité — analyse approfondie)
@@ -238,3 +247,4 @@ Première version utilisable.
 [0.9.0]: https://github.com/Asanio06/pilotdeck/releases/tag/v0.9.0
 [0.10.0]: https://github.com/Asanio06/pilotdeck/releases/tag/v0.10.0
 [0.11.0]: https://github.com/Asanio06/pilotdeck/releases/tag/v0.11.0
+[0.11.1]: https://github.com/Asanio06/pilotdeck/releases/tag/v0.11.1

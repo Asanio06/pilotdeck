@@ -74,3 +74,30 @@ def test_deadzone_migration_only_touches_old_default(tmp_path):
     path.write_text(json.dumps({"deadzone_deg": 1.5, "schema": 1}), encoding="utf-8")
     s3 = Settings.load(path)
     assert s3.deadzone_deg == pytest.approx(1.5)      # déjà migré : on n'y touche plus
+
+
+def test_deadzone_migration_updates_aircraft_profiles(tmp_path):
+    path = tmp_path / "settings.json"
+    path.write_text(json.dumps({
+        "deadzone_deg": 1.5,
+        "profiles": {"Cessna 172": {"deadzone_deg": 1.5, "sensitivity": 2.6},
+                     "A320": {"deadzone_deg": 2.0, "sensitivity": 2.0}},
+    }), encoding="utf-8")
+    s = Settings.load(path)
+    assert s.deadzone_deg == pytest.approx(0.4)
+    assert s.profiles["Cessna 172"]["deadzone_deg"] == pytest.approx(0.4)
+    assert s.profiles["A320"]["deadzone_deg"] == pytest.approx(2.0)   # choix utilisateur intact
+
+
+def test_changing_smoothing_in_flight_does_not_jump():
+    """Déplacer le curseur Fluidité pendant le suivi ne doit pas coller la sortie au brut."""
+    from pilotdeck.core.filters import PoseSmoother
+
+    sm = PoseSmoother(40.0)
+    for _ in range(120):
+        sm(Pose(yaw=0.0), 1 / 60)
+    before = sm(Pose(yaw=2.0), 1 / 60).yaw
+    sm.set_smoothing(60.0)                       # curseur bougé en vol
+    after = sm(Pose(yaw=2.0), 1 / 60).yaw
+    assert abs(after - before) < 0.35            # sans état conservé : saut à 2.0 (écart 1.7)
+    assert before < 1.0 and after < 1.0

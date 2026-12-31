@@ -62,3 +62,12 @@ Script `review_fluid.py` (Pipeline réel, 60 ips, 8 s) :
 4. Option exposition verrouillée (1/120 s, via Logi Tune/Options+).
 5. Côté MSFS : cap 60 fps stable, V-Sync/G-Sync, pre-caching terrain Ultra, Motion Blur off,
    un seul écrivain NPClient.
+
+## Revue n°2 (« review encore », v0.11.1)
+- **Curseur Fluidité en vol** : `set_smoothing` recréait les filtres à zéro → la trame suivante
+  repartait de la mesure brute (saut). État `x`/`dx`/`y` conservé ; test dédié.
+- **Profils avion** : la migration 1,5° → 0,4° ne visait que le réglage global ; les profils
+  enregistrés avec 1,5° ré-appliquaient l'ancienne valeur au changement d'avion → migrés aussi.
+- Relecture complète du diff `v0.10.0..v0.11.0` (19 fichiers, +412/−109) : RAS sur le reste ;
+  simulation et self-test rejoués (mêmes chiffres).
+- Tests : 81.

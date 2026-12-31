@@ -1,4 +1,4 @@
-# Spécification — PilotDeck 0.11.0
+# Spécification — PilotDeck 0.11.1
 
 > Head tracking webcam pour Microsoft Flight Simulator 2020 / 2024.
 > Ce document fixe le périmètre de la version 0.2.0 (« première version utilisable »),
@@ -299,3 +299,12 @@ sans laisser de trace dans le registre à la fermeture.
 | FR-83 | Zone morte par défaut 0,4°, presets 0,3–0,6°, migration `schema` 1 des anciens réglages (1,5° uniquement) | `tests/test_fluidity.py`, `tests/test_presets.py` |
 | FR-84 | Capture 1280×720@90 tentée en premier choix (acceptée si ≥ 80 % mesuré), repli 60/30 | revue `CameraStream._configs` |
 | FR-85 | UI : `QTimer.PreciseTimer` ; tick ignoré fenêtre cachée/minimisée | revue `ui/main_window.py` |
+
+---
+
+## 21. Correctif 0.11.1 — revue n°2
+
+| ID | Exigence | Vérification |
+|---|---|---|
+| FR-86 | Changer `smoothing` en vol conserve l'état des filtres One-Euro (pas de saut sur la mesure brute) | `test_changing_smoothing_in_flight_does_not_jump` |
+| FR-87 | La migration zone morte 1,5° → 0,4° s'applique aussi aux profils par avion (valeurs personnalisées intactes) | `test_deadzone_migration_updates_aircraft_profiles` |

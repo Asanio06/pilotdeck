@@ -113,6 +113,16 @@ class Settings:
                     s.deadzone_deg = 0.4
             except (TypeError, ValueError):
                 s.deadzone_deg = 0.4
+            profs = getattr(s, "profiles", None)
+            if isinstance(profs, dict):
+                for prof in profs.values():
+                    if not isinstance(prof, dict):
+                        continue
+                    try:
+                        if abs(float(prof.get("deadzone_deg", -1.0)) - 1.5) < 1e-6:
+                            prof["deadzone_deg"] = 0.4
+                    except (TypeError, ValueError):
+                        pass
             s.schema = 1
         return s
 

@@ -99,7 +99,7 @@ class PoseSmoother:
         rot_c, rot_b = smoothing_params(smoothing)
         # translations : un peu plus lissées (bruit de profondeur MediaPipe), beta plus faible
         tr_c, tr_b = rot_c * 0.7, rot_b * 0.5
-        self._filters = {
+        new_filters = {
             "yaw": OneEuroFilter(rot_c, rot_b, 1.0, 14.0),
             "pitch": OneEuroFilter(rot_c, rot_b, 1.0, 14.0),
             "roll": OneEuroFilter(rot_c, rot_b, 1.0, 10.0),
@@ -107,6 +107,13 @@ class PoseSmoother:
             "y": OneEuroFilter(tr_c, tr_b, 1.0, 8.0),
             "z": OneEuroFilter(max(0.25, tr_c * 0.6), tr_b * 0.4, 1.0, 6.0),
         }
+        # Conserve l'état interne (x, dx, y) : bouger le curseur Fluidité en vol ne doit pas
+        # rejeter la pose sur la dernière mesure brute (saut visible d'un ou deux degrés).
+        for axis, f in new_filters.items():
+            old = self._filters.get(axis)
+            if old is not None:
+                f._x, f._dx, f._y = old._x, old._dx, old._y
+        self._filters = new_filters
 
     def reset(self) -> None:
         for f in self._filters.values():
