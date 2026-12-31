@@ -26,7 +26,7 @@ jobs:
       - name: Auto-test de l'exécutable gelé
         run: |
           .\dist\PilotDeck\PilotDeck-tools.exe --self-test --json selftest.json
-          if ($LASTEXITCODE -ne 0) { Get-Content selftest.json; exit 1 }
+          if ($LASTEXITCODE -ne 0) { if (Test-Path selftest.json) { Get-Content selftest.json } else { Write-Host "selftest.json absent" }; exit 1 }
       - name: Archive
         shell: pwsh
         run: |

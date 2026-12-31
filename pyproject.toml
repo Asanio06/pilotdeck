@@ -8,5 +8,6 @@ dependencies = ["mediapipe>=1.5,<2", "numpy>=2.0", "PySide6-Essentials>=6.8"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+pythonpath = ["."]
 addopts = "-q"
 filterwarnings = ["ignore::DeprecationWarning"]

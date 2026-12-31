@@ -21,7 +21,7 @@ jobs:
           python -m pip install --upgrade pip
           pip install -r requirements.txt -r requirements-dev.txt
       - name: Pytest
-        run: pytest -q
+        run: python -m pytest -q
 
   build-windows:
     name: Build Windows + auto-test
@@ -41,7 +41,7 @@ jobs:
       - name: Auto-test de l'exécutable gelé (modèle, pipeline, FT_SharedMem, NPClient64)
         run: |
           .\dist\PilotDeck\PilotDeck-tools.exe --self-test --json selftest.json
-          if ($LASTEXITCODE -ne 0) { Get-Content selftest.json; exit 1 }
+          if ($LASTEXITCODE -ne 0) { if (Test-Path selftest.json) { Get-Content selftest.json } else { Write-Host "selftest.json absent" }; exit 1 }
       - name: Archive zip
         shell: pwsh
         run: |

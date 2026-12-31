@@ -22,7 +22,18 @@ def _write_crash_log() -> str | None:
         return None
 
 
+def _safe_stdio() -> None:
+    """Console Windows en cp1252 : force UTF-8 + remplacement au lieu de planter sur ≈/→."""
+    for stream in (getattr(sys, "stdout", None), getattr(sys, "stderr", None)):
+        try:
+            if stream is not None and hasattr(stream, "reconfigure"):
+                stream.reconfigure(encoding="utf-8", errors="replace")
+        except Exception:
+            pass
+
+
 def main(argv: list[str] | None = None) -> int:
+    _safe_stdio()
     try:
         return _main(argv)
     except SystemExit:
