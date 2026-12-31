@@ -380,6 +380,15 @@ class MainWindow(GradientRoot):
         except Exception:
             pass
 
+    def _on_physics(self, checked: bool) -> None:
+        self.settings.physics_gain = 1.0 if checked else 0.0
+        self._schedule_save()
+        try:
+            from ..log import log
+            log(f"effets physiques : {'activés (gain 1.0)' if checked else 'désactivés'}")
+        except Exception:
+            pass
+
     def _sync_autostart_toggle(self) -> None:
         dlg = self.adv_dialog
         if dlg is None:
@@ -946,7 +955,7 @@ class AdvancedDialog(QDialog):
         s = win.settings
         self.setWindowTitle("PilotDeck — réglages avancés")
         self.setModal(False)
-        self.resize(700, 780)
+        self.resize(700, 830)
         v = QVBoxLayout(self)
         v.setContentsMargins(24, 20, 24, 16)
         v.setSpacing(10)
@@ -1004,6 +1013,14 @@ class AdvancedDialog(QDialog):
                                 "Gain fixe ~12°.")
         self.tgl_eye.toggled.connect(win._on_eye)
         v.addWidget(self.tgl_eye)
+        self.tgl_physics = ToggleCell("Effets physiques (G, vibrations)",
+                                      float(getattr(s, "physics_gain", 0.0) or 0.0) > 0.0)
+        self.tgl_physics.setToolTip(
+            "Ajoute à la pose les accélérations lues dans MSFS (SimConnect) : inertie en G "
+            "latéral/longitudinal/vertical, turbulence (composante rapide), buffet de "
+            "décrochage. Nécessite SimConnect ; décalages bornés (30 mm / 3°).")
+        self.tgl_physics.toggled.connect(win._on_physics)
+        v.addWidget(self.tgl_physics)
         self.tgl_autostart = ToggleCell("Lancer avec MSFS (exe.xml)", _autostart_enabled())
         self.tgl_autostart.setToolTip(
             "Ajoute un bloc PilotDeck dans exe.xml (MSFS Store/Steam) : MSFS démarrera "
@@ -1087,6 +1104,10 @@ class AdvancedDialog(QDialog):
         self.tgl_eye.switch.blockSignals(True)
         self.tgl_eye.switch.setChecked(bool(float(getattr(s, "eye_gain", 0.0) or 0.0) > 0.0))
         self.tgl_eye.switch.blockSignals(False)
+        self.tgl_physics.switch.blockSignals(True)
+        self.tgl_physics.switch.setChecked(
+            bool(float(getattr(s, "physics_gain", 0.0) or 0.0) > 0.0))
+        self.tgl_physics.switch.blockSignals(False)
         self.combo_out.blockSignals(True)
         self.combo_out.setCurrentIndex(max(0, self.combo_out.findData(
             str(getattr(s, "output_mode", "trackir") or "trackir"))))

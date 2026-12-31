@@ -30,6 +30,7 @@ from .pose.landmarker import HeadLandmarker
 from .profiles import snapshot as profile_snapshot, switch_aircraft
 from .simconnect import SimConnectClient, should_auto_pause
 from .metrics import StageStats, format_stages
+from .core.physics import PhysicsEffects
 from .win_timer import (begin_precision, boost_current_thread, end_precision, mmcss_begin,
                         mmcss_end, wait_until)
 
@@ -73,6 +74,8 @@ class Engine:
         self._profile_stamp = 0
         self._profile_save_t = 0.0
         self._joy = JoystickBinder(self._joy_bindings, self._on_joy)
+        self.physics = PhysicsEffects()
+        self._phys_t = 0.0
 
         self._stop_evt = threading.Event()
         self._thread: Optional[threading.Thread] = None
@@ -441,8 +444,19 @@ class Engine:
             t_sample = min(frame.ts, t1)
             out = self.pipeline.process(pose, t_sample)
             self._st_pipe.add((time.perf_counter() - t1) * 1000.0)
+            # effets physiques additifs (#5) : G latéral/longitudinal/vertical, turbulence,
+            # buffet de décrochage — gain global (0 = désactivé), données SimConnect en lecture.
+            now_p = time.perf_counter()
+            dt_p = (now_p - self._phys_t) if self._phys_t > 0.0 else (1.0 / 60.0)
+            self._phys_t = now_p
+            sim_now = self.sim.snapshot()
+            phys = self.physics.update(
+                sim_now.get("accel") if sim_now.get("connected") else None,
+                bool(sim_now.get("stall")),
+                dt_p, float(getattr(self.settings, "physics_gain", 0.0) or 0.0))
+            out_phys = out.out.plus(phys)
             with self._slot_lock:
-                self._slot = (out.out, out.vel, t_sample, out.state == "paused", w, h)
+                self._slot = (out_phys, out.vel, t_sample, out.state == "paused", w, h)
 
             inf_ms = (t1 - t0) * 1000.0
             inf_ema = inf_ms if inf_ema == 0.0 else inf_ema * 0.9 + inf_ms * 0.1
@@ -459,7 +473,7 @@ class Engine:
                 self._status.update({
                     "state": out.state,
                     "has_face": out.has_face,
-                    "out": out.out.as_tuple(),
+                    "out": out_phys.as_tuple(),
                     "rel": out.rel.as_tuple(),
                     "jitter": out.jitter,
                     "inference_ms": inf_ema,

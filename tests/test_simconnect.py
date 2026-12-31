@@ -64,3 +64,17 @@ def test_should_auto_pause_policy():
     assert should_auto_pause(True, True, None, False) is False
     # sim en pause -> pause
     assert should_auto_pause(True, True, 2, True) is True
+
+
+def test_parse_accel_and_stall():
+    import struct
+
+    from pilotdeck.simconnect import parse_accel, parse_stall
+
+    data = struct.pack("<3d", 0.25, -1.0, 0.5)
+    assert parse_accel(data) == (0.25, -1.0, 0.5)
+    assert parse_accel(b"\x00" * 8) is None                       # trop court
+    assert parse_accel(struct.pack("<3d", float("nan"), 0.0, 0.0)) is None
+    assert parse_stall(struct.pack("<i", 1)) is True
+    assert parse_stall(struct.pack("<i", 0)) is False
+    assert parse_stall(b"\x01") is None

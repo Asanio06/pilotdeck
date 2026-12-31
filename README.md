@@ -34,7 +34,12 @@ d'opentrack (licence ISC). Tout le traitement d'image reste sur votre PC.
   carte du monde / vues externes et reprend dans le cockpit — chip « Sim » dans l'en-tête.
 - **Garde-fous** : instance unique (pas de double écriture TrackIR), journal d'erreurs
   `error.log`, pont NPClient restauré à la fermeture, réinitialisation des réglages.
-- **Diagnostic intégré** : auto-test du modèle, du pipeline et du pont NPClient.
+- **Diagnostic intégré** : auto-test du modèle, du pipeline et du pont NPClient ; **latences
+  par étage** (attente image, inférence, pipeline, âge à l'écriture, gigue de cadence 120 Hz)
+  en p50/p95/p99, et résumé dans `pilotdeck.log` toutes les 60 s.
+- **Bancs d'essai** : `PilotDeck-tools.exe --bench-infer 120` mesure l'inférence MediaPipe
+  réelle (p50/p95, visage détecté, âge image) ; `--gpu` tente le delegate GPU (expérimental,
+  repli CPU automatique) ; `scripts/bench_pipeline.py` compare les réglages de lissage.
 - **Zéro cloud** : aucune donnée ne quitte la machine.
 
 ## Installation

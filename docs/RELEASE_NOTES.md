@@ -1,28 +1,23 @@
-# PilotDeck v0.13.0 — inférence : delegate GPU optionnel + banc `--bench-infer` (issue #19)
+# PilotDeck v0.14.0 — effets physiques : G, turbulence, buffet (issue #5)
 
-## Mesuré avant de coder (image de test MediaPipe, cadre 640×360, CPU 2 vCPU)
-- Plein cadre 640×360 : **15,5 ms** (p50 15,2 · p95 18,6).
-- Crop ROI autour du visage : **16,4 ms → aucun gain** (le modèle landmark 256×256 domine),
-  et la translation 6DoF est cassée par le crop : `t_z` = −78 cm en plein → −25 cm en crop.
-- Entrée 480×270 vs 640×360 : 15,4 vs 15,5 ms → la taille d'entrée n'a aucun effet.
-- Delegate GPU indisponible sur la machine de build (pas de contexte EGL) → tentative + repli.
-- Conclusion : le crop ROI est **abandonné** (documenté, chiffres à l'appui) ; l'axe restant
-  est le delegate GPU, à tester sur ta machine.
+## Nouveau : effets physiques additifs (désactivés par défaut)
+- SimConnect (lecture seule) lit désormais **`ACCELERATION BODY X/Y/Z`** (en G, à chaque frame
+  simulée) et **`STALL WARNING`** (booléen), en plus de `CAMERA STATE`, `TITLE` et `Pause`.
+- Module pur `pilotdeck/core/physics.py` (`PhysicsEffects`, `PhysicsParams`) :
+  - **G latéral** → glissement `x` opposé à l'accélération + léger roulis (la tête est tirée
+    dans le virage) ;
+  - **G longitudinal** → recul/avance `z` + tangage ;
+  - **G vertical** → rebond `y` (bosses) ;
+  - **turbulence** → composante rapide des G (`a − passe-bas 1,5 Hz`, lissée à 8 Hz) en `y/z`/roulis ;
+  - **buffet de décrochage** (`STALL WARNING`) → vibration entretenue 13 Hz + 7 Hz sur `y`/roulis.
+- Tout est **borné** (±30 mm, ±3°), filtres passe-bas *dt-aware* ; gain global
+  `settings.physics_gain` — interrupteur **Réglages avancés → « Effets physiques (G, vibrations) »**
+  (défaut OFF ; ON = gain 1,0).
+- Injection : offsets ajoutés à la pose finale dans l'Engine (avant le slot et l'écriture
+  120 Hz) → visibles dans le cadran et les valeurs.
+- Sans SimConnect / sans données : offsets = 0 (décroissance douce) — aucune régression.
 
-## Ajouté
-- `HeadLandmarker(model, prefer_gpu=…)` : tente le delegate **GPU** MediaPipe, **repli CPU**
-  automatique (à la création et en vol si une erreur survient) ; attribut `backend`
-  (`"cpu"` / `"gpu"`).
-- Réglage `infer_gpu` (désactivé par défaut) ; option CLI **`--gpu`** (pour la session) ;
-  backend affiché dans le **Diagnostic** : `inférence [cpu] p50/p95/p99 …`.
-- **`python -m pilotdeck --bench-infer [N]`** : mesure N images de la caméra dans MediaPipe
-  (p50/p95/p99, moyenne, visage détecté, débit traité, âge moyen de l'image au départ) ;
-  `--gpu` pour comparer. Sans interface.
-- `pilotdeck/bench.py` ; tests `tests/test_infer.py` (3) → **88 tests**.
-
-## Utilisation
-```
-PilotDeck-tools.exe --bench-infer 120          # CPU
-PilotDeck-tools.exe --bench-infer 120 --gpu    # tentative GPU (repli CPU)
-PilotDeck.exe --gpu                            # lance l'app avec le delegate GPU
-```
+## Tests
+- `tests/test_physics.py` (6) + `parse_accel` / `parse_stall` → **95 tests**.
+- Auto-test 15/15 source, 19/19 gelé ; UI : interrupteur vérifié hors écran (OFF → gain 0,0 ;
+  ON → 1,0), fenêtre avancée 700×830 (sizeHint 766).

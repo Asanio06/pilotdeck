@@ -3,6 +3,17 @@
 Le format suit [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) et
 [SemVer](https://semver.org/lang/fr/).
 
+## [0.14.0] — 2026-12-31
+
+### Ajouté (issue #5 — effets physiques)
+- SimConnect : lecture de `ACCELERATION BODY X/Y/Z` (FLOAT64, G, PERIOD_SIM_FRAME) et
+  `STALL WARNING` (INT32) ; `parse_accel` / `parse_stall` ; état `accel` / `stall`.
+- `core/physics.py` : `PhysicsEffects` / `PhysicsParams` — inertie G latérale/longitudinale/
+  verticale, turbulence (composante rapide), buffet de décrochage ; clamp ±30 mm / ±3°.
+- `Settings.physics_gain` (0 = off) + interrupteur « Effets physiques (G, vibrations) » dans
+  Réglages avancés ; injection dans la pose finale (Engine) avant slot/écriture.
+- `tests/test_physics.py` (6) + parse accel/stall → 95 tests.
+
 ## [0.13.0] — 2026-12-31
 
 ### Ajouté (issue #19 — inférence)
@@ -273,3 +284,4 @@ Première version utilisable.
 [0.11.1]: https://github.com/Asanio06/pilotdeck/releases/tag/v0.11.1
 [0.12.0]: https://github.com/Asanio06/pilotdeck/releases/tag/v0.12.0
 [0.13.0]: https://github.com/Asanio06/pilotdeck/releases/tag/v0.13.0
+[0.14.0]: https://github.com/Asanio06/pilotdeck/releases/tag/v0.14.0

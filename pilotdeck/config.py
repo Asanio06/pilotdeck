@@ -42,6 +42,7 @@ class Settings:
     expo: float = 0.0                 # courbe douce autour du centre (0..0.9)
     eye_gain: float = 0.0             # suivi du regard (yeux) : degrés ajoutés au débattement max (0 = off)
     infer_gpu: bool = False           # tente le delegate GPU MediaPipe (repli CPU automatique)
+    physics_gain: float = 0.0         # effets physiques G/turbulence/buffet (0 = off, 1 = nominal)
     curves: dict = field(default_factory=dict)   # {axe: [y@25%, y@50%, y@75%]} — vide = linéaire
     invert_yaw: bool = False
     invert_pitch: bool = False

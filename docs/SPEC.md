@@ -1,4 +1,4 @@
-# Spécification — PilotDeck 0.13.0
+# Spécification — PilotDeck 0.14.0
 
 > Head tracking webcam pour Microsoft Flight Simulator 2020 / 2024.
 > Ce document fixe le périmètre de la version 0.2.0 (« première version utilisable »),
@@ -334,3 +334,14 @@ sans effet (15,4 ms) → ROI crop abandonné, piste GPU retenue.
 | FR-93 | Réglage `Settings.infer_gpu` (défaut False) ; CLI `--gpu` (session only) | `test_infer_gpu_default_is_off`, revue CLI |
 | FR-94 | Diagnostic : `inférence [cpu|gpu] p50/p95/p99` ; statut `infer_backend` | revue UI/app |
 | FR-95 | `python -m pilotdeck --bench-infer [N] [--gpu]` : p50/p95/p99, moyenne, visage détecté, débit, âge image au départ ; sortie propre si caméra absente | exécution manuelle sur Windows |
+
+---
+
+## 24. Ajouts 0.14.0 — effets physiques (#5)
+
+| ID | Exigence | Vérification |
+|---|---|---|
+| FR-96 | SimConnect lit `ACCELERATION BODY X/Y/Z` (FLOAT64, G, PERIOD_SIM_FRAME) et `STALL WARNING` (INT32) ; `parse_accel`/`parse_stall` ; état `accel`/`stall` ; jamais bloquant si refusé | `tests/test_simconnect.py` |
+| FR-97 | `PhysicsEffects.update(accel, stall, dt, gain)` : G latéral → x opposé + roulis ; longitudinal → z + tangage ; vertical → y ; turbulence = composante rapide (a − LP 1,5 Hz, LP 8 Hz) ; buffet 13 Hz + 7 Hz ; sorties bornées ±30 mm / ±3° | `tests/test_physics.py` |
+| FR-98 | Gain global `Settings.physics_gain` (0 = off, 1 = nominal), interrupteur « Effets physiques (G, vibrations) » dans Réglages avancés | script UI offscreen (gain 0→1) |
+| FR-99 | Offsets ajoutés à la pose finale dans l'Engine (avant slot/écriture 120 Hz) ; sans données SimConnect les offsets décroissent vers zéro | revue `app.py` ; `test_without_accel_decays` |

@@ -2,7 +2,7 @@
 
 ## Automatisé (à chaque push, CI GitHub Actions)
 
-### Linux (`pytest`, 88 tests)
+### Linux (`pytest`, 95 tests)
 - `tests/test_core.py` : Pose, One-Euro, paramètres de fluidité, FSM de suivi,
   deadzone, limite douce, mapping, pipeline (auto-neutre, échelon, perte de visage,
   pause/reprise sans saut, recentrage, **vitesse estimée**, **extrapolation plafonnée**).
@@ -162,3 +162,11 @@
 - Mesures ROI crop (aucun gain + translation cassée) : voir RELEASE_NOTES 0.13.0.
 - Manuel Windows : `--bench-infer 120` puis `--bench-infer 120 --gpu` → comparer p50/p95 et le
   backend ; lancer l'app avec `--gpu` si le GPU est plus rapide et stable.
+
+## 0.14.0
+- `tests/test_physics.py` : gain 0 → zéro ; G latéral → x opposé + roulis ; G longitudinal →
+  recul + tangage ; bornes ±30 mm / ±3° ; buffet seulement si `stall` ; décroissance sans données.
+- `tests/test_simconnect.py` : `parse_accel` (3 doubles, NaN/trop court → None), `parse_stall`.
+- Manuel Windows (dans le sim, avec SimConnect) : activer « Effets physiques (G, vibrations) » →
+  en vol, un virage appuyé doit tirer la tête latéralement, une accélération franche la plaquer
+  en arrière, un décrochage la faire vibrer ; sans SimConnect, rien ne bouge.

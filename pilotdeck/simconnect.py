@@ -14,6 +14,7 @@ Si ``SimConnect.dll`` est introuvable (SDK non installé), le client reste inact
 
 from __future__ import annotations
 
+import math
 import os
 import struct
 import sys
@@ -31,15 +32,21 @@ RECV_ID_SIMOBJECT_DATA = 8
 RECV_ID_SIMOBJECT_DATA_BYTYPE = 9
 
 DATATYPE_INT32 = 1
+DATATYPE_FLOAT64 = 4
 DATATYPE_STRING256 = 9
 PERIOD_ONCE = 1
+PERIOD_SIM_FRAME = 3
 PERIOD_SECOND = 4
 CONFIGINDEX_LOCAL = 0xFFFFFFFF
 
 DEF_CAMERA = 1
 DEF_TITLE = 2
+DEF_ACCEL = 3
+DEF_STALL = 4
 REQ_CAMERA = 1
 REQ_TITLE = 2
+REQ_ACCEL = 3
+REQ_STALL = 4
 EVENT_PAUSE = 1
 
 #: valeur de ``CAMERA STATE`` quand la vue est dans le cockpit (docs MSFS)
@@ -77,6 +84,23 @@ def parse_camera_state(data: bytes) -> Optional[int]:
 
 def parse_title(data: bytes) -> str:
     return data.split(b"\x00", 1)[0].decode("utf-8", "replace").strip()
+
+
+def parse_accel(data: bytes) -> Optional[tuple[float, float, float]]:
+    """ACCELERATION BODY X/Y/Z : trois doubles (G) little-endian."""
+    if len(data) < 24:
+        return None
+    ax, ay, az = struct.unpack_from("<3d", data, 0)
+    if not all(math.isfinite(v) for v in (ax, ay, az)):
+        return None
+    return float(ax), float(ay), float(az)
+
+
+def parse_stall(data: bytes) -> Optional[bool]:
+    """STALL WARNING : entier 32 bits (0/1)."""
+    if len(data) < 4:
+        return None
+    return bool(int.from_bytes(data[:4], "little", signed=True))
 
 
 def should_auto_pause(autopause: bool, connected: bool, camera_state: Optional[int],
@@ -136,6 +160,8 @@ class SimConnectClient:
             "camera_state": None,
             "sim_paused": False,
             "title": "",
+            "accel": None,
+            "stall": False,
             "error": "",
             "dll": "",
             "available": False,
@@ -250,8 +276,29 @@ class SimConnectClient:
             h, REQ_TITLE, DEF_TITLE, 0, PERIOD_SECOND, 0, 0, 0, 0)
         if (hr & 0xFFFFFFFF) != 0 and not err:
             err = f"RequestDataOnSimObject TITLE : 0x{hr & 0xFFFFFFFF:08X}"
+        # Accélérations du corps (G) + alerte de décrochage — pour les effets physiques (#5).
+        # Unité « G Force » : si le sim la refuse, on note l'erreur et les effets restent à zéro.
+        acc_ok = True
+        for var in (b"ACCELERATION BODY X", b"ACCELERATION BODY Y", b"ACCELERATION BODY Z"):
+            hr = self._dll.SimConnect_AddToDataDefinition(
+                h, DEF_ACCEL, var, b"G Force", DATATYPE_FLOAT64, 0.0, 0)
+            if (hr & 0xFFFFFFFF) != 0:
+                acc_ok = False
+        if acc_ok:
+            hr = self._dll.SimConnect_RequestDataOnSimObject(
+                h, REQ_ACCEL, DEF_ACCEL, 0, PERIOD_SIM_FRAME, 0, 0, 0, 0)
+            if (hr & 0xFFFFFFFF) != 0 and not err:
+                err = f"RequestDataOnSimObject ACCEL : 0x{hr & 0xFFFFFFFF:08X}"
+        elif not err:
+            err = "AddToDataDefinition ACCELERATION BODY : refusé"
+        hr = self._dll.SimConnect_AddToDataDefinition(
+            h, DEF_STALL, b"STALL WARNING", b"Bool", DATATYPE_INT32, 0.0, 0)
+        if (hr & 0xFFFFFFFF) == 0:
+            hr = self._dll.SimConnect_RequestDataOnSimObject(
+                h, REQ_STALL, DEF_STALL, 0, PERIOD_SIM_FRAME, 0, 0, 0, 0)
         self._last_msg = time.monotonic()
-        self._set(connected=True, error=err, camera_state=None, sim_paused=False)
+        self._set(connected=True, error=err, camera_state=None, sim_paused=False,
+                  accel=None, stall=False)
         return True
 
     def _close(self) -> None:  # pragma: no cover - Windows
@@ -275,6 +322,14 @@ class SimConnectClient:
                     self._set(camera_state=cam)
             elif msg.get("request_id") == REQ_TITLE:
                 self._set(title=parse_title(data))
+            elif msg.get("request_id") == REQ_ACCEL:
+                acc = parse_accel(data)
+                if acc is not None:
+                    self._set(accel=acc)
+            elif msg.get("request_id") == REQ_STALL:
+                st = parse_stall(data)
+                if st is not None:
+                    self._set(stall=bool(st))
         elif rid == RECV_ID_EVENT:
             if msg.get("event_id") == EVENT_PAUSE:
                 self._set(sim_paused=bool(msg.get("data", 0)))
@@ -325,5 +380,6 @@ class SimConnectClient:
 
 __all__ = [
     "SimConnectClient", "parse_dispatch", "parse_camera_state", "parse_title",
-    "should_auto_pause", "default_dll_candidates", "CAMERA_STATE_COCKPIT",
+    "parse_accel", "parse_stall", "should_auto_pause", "default_dll_candidates",
+    "CAMERA_STATE_COCKPIT",
 ]
