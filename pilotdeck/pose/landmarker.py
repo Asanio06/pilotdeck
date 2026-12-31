@@ -79,6 +79,7 @@ class HeadLandmarker:
         )
         self._lm = vision.FaceLandmarker.create_from_options(options)
         self._last_ts = 0
+        self.last_box: Optional[tuple[float, float, float, float]] = None
         self.model_path = str(model_path)
 
     def detect(self, rgb: np.ndarray, ts_ms: int) -> Optional[Pose]:
@@ -89,7 +90,17 @@ class HeadLandmarker:
         image = self._mp.Image(image_format=self._mp.ImageFormat.SRGB, data=rgb)
         result = self._lm.detect_for_video(image, ts)
         if not result.face_landmarks or not result.facial_transformation_matrixes:
+            self.last_box = None
             return None
+        lm = result.face_landmarks[0]
+        xs = [p.x for p in lm]
+        ys = [p.y for p in lm]
+        if xs and ys:
+            pad = 0.06
+            self.last_box = (max(0.0, min(xs) - pad), max(0.0, min(ys) - pad),
+                             min(1.0, max(xs) + pad), min(1.0, max(ys) + pad))
+        else:
+            self.last_box = None
         return matrix_to_pose(result.facial_transformation_matrixes[0])
 
     def close(self) -> None:

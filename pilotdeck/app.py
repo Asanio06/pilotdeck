@@ -21,8 +21,10 @@ from .camera import CameraStream, Frame
 from .core.pose import Pose, extrapolate
 from .output.freetrack import NullWriter, make_writer
 from .output.hook import HookManager
+from .joystick import JoystickBinder
 from .pipeline import Pipeline
 from .pose.landmarker import HeadLandmarker
+from .profiles import snapshot as profile_snapshot, switch_aircraft
 from .simconnect import SimConnectClient, should_auto_pause
 
 WRITE_HZ = 120.0
@@ -57,6 +59,11 @@ class Engine:
         self._auto_applied = False
         self._auto_candidate = False
         self._auto_since = 0.0
+        self._profile_title = str(getattr(settings, "active_aircraft", "") or "")
+        self._profile_applied = False
+        self._profile_stamp = 0
+        self._profile_save_t = 0.0
+        self._joy = JoystickBinder(self._joy_bindings, self._on_joy)
 
         self._stop_evt = threading.Event()
         self._thread: Optional[threading.Thread] = None
@@ -81,6 +88,9 @@ class Engine:
             "paused": False,
             "auto_paused": False,
             "sim": self.sim.snapshot(),
+            "box": None,
+            "profile": {"title": self._profile_title, "applied": self._profile_applied,
+                        "stamp": self._profile_stamp},
             "writer": getattr(self.writer, "name", "null"),
             "bridge_ok": False,
             "error": "",
@@ -98,6 +108,7 @@ class Engine:
                 self._status["error"] = f"hook: {exc}"
         self.camera.start()
         self.sim.start()
+        self._joy.start()
 
         self._wthread = threading.Thread(target=self._writer_loop, daemon=True,
                                          name="PilotDeckOutput")
@@ -107,6 +118,10 @@ class Engine:
 
     def stop(self) -> None:
         self._stop_evt.set()
+        try:
+            self._joy.stop()
+        except Exception:
+            pass
         self.sim.stop()
         self.camera.stop()
         self._writer_stop.set()
@@ -135,6 +150,41 @@ class Engine:
 
     def request_toggle_pause(self) -> None:
         self._pause_req.set()
+
+    # ------------------------------------------------------------- joystick
+    def _joy_bindings(self) -> dict:
+        out: dict = {}
+        r = getattr(self.settings, "joy_recenter", None)
+        p = getattr(self.settings, "joy_pause", None)
+        if r:
+            out["recenter"] = r
+        if p:
+            out["pause"] = p
+        return out
+
+    def _on_joy(self, action: str) -> None:
+        if action == "recenter":
+            self.request_recenter()
+        elif action == "pause":
+            self.request_toggle_pause()
+
+    # --------------------------------------------------------------- profils
+    def _update_profile(self, now: float) -> None:
+        """Bascule le profil quand l'avion change ; autosave du profil actif (~1 Hz)."""
+        simst = self.sim.snapshot()
+        title = str(simst.get("title") or "").strip()
+        if title and title != self._profile_title:
+            res = switch_aircraft(self.settings, title)
+            self._profile_title = res["title"]
+            self._profile_applied = bool(res["applied"])
+            self._profile_stamp += 1
+            self._profile_save_t = now
+        elif title and now - self._profile_save_t >= 1.0:
+            try:
+                self.settings.profiles[title] = profile_snapshot(self.settings)
+            except Exception:
+                pass
+            self._profile_save_t = now
 
     def switch_camera(self, index: int) -> None:
         """Change de caméra à chaud (utilisé par l'assistant)."""
@@ -178,10 +228,14 @@ class Engine:
         want = self._manual_paused or self._auto_applied
         if want != self.pipeline.paused:
             self.set_paused(want)
+        self._update_profile(now)
         with self._status_lock:
             self._status["auto_paused"] = self._auto_applied
             self._status["manual_paused"] = self._manual_paused
             self._status["sim"] = simst
+            self._status["profile"] = {"title": self._profile_title,
+                                       "applied": self._profile_applied,
+                                       "stamp": self._profile_stamp}
 
     def snapshot(self) -> dict:
         with self._status_lock:
@@ -284,6 +338,7 @@ class Engine:
                     "inference_ms": inf_ema,
                     "fps_proc": fps,
                     "bridge_ok": self.hook.is_ours(),
+                    "box": getattr(self.landmarker, "last_box", None),
                     "writer": getattr(self.writer, "name", "null"),
                 })
 

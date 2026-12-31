@@ -15,6 +15,7 @@ from PySide6.QtWidgets import (QApplication, QComboBox, QDialog, QFrame, QGridLa
 
 from .. import __version__
 from ..config import Settings
+from ..joystick import ButtonWatcher, format_binding, joy_count
 from ..resources import bridge_source_dir, icon_path, model_path
 from .theme import COLORS, build_qss
 from .widgets import (CameraPreview, Card, GradientRoot, HeadDial, HotkeyRow, LogoMark,
@@ -32,7 +33,9 @@ class MainWindow(GradientRoot):
         self.setMinimumSize(1100, 780)
         self._wizard: SetupWizard | None = None
         self.hotkey_manager = None
+        self.adv_dialog: AdvancedDialog | None = None
         self._tick_n = 0
+        self._profile_stamp = 0
 
         self._save_timer = QTimer(self)
         self._save_timer.setSingleShot(True)
@@ -147,6 +150,10 @@ class MainWindow(GradientRoot):
         quick.add(self.sl_sens)
         quick.add(self.sl_fluid)
         quick.add(self.sl_dead)
+        self.lbl_profile = make_label("Profil avion : —", size=11, color=COLORS["FAINT"])
+        self.lbl_profile.setToolTip(
+            "Les réglages sont mémorisés par avion dès que SimConnect donne le titre de l'avion.")
+        quick.add(self.lbl_profile)
 
         btns = QHBoxLayout()
         btns.setSpacing(10)
@@ -161,38 +168,6 @@ class MainWindow(GradientRoot):
         quick.add_layout(btns)
         right.addWidget(quick)
 
-        adv = Card("Avancé")
-        grid = QGridLayout()
-        grid.setHorizontalSpacing(16)
-        grid.setVerticalSpacing(10)
-        keys = [("yaw", "Inverser Yaw"), ("pitch", "Inverser Pitch"),
-                ("roll", "Inverser Roll"), ("x", "Inverser X"),
-                ("y", "Inverser Y"), ("z", "Inverser Z")]
-        self.toggles: dict[str, ToggleCell] = {}
-        for i, (key, label) in enumerate(keys):
-            cell = ToggleCell(label, bool(getattr(s, f"invert_{key}")))
-            self.toggles[key] = cell
-            grid.addWidget(cell, i // 3, i % 3)
-            cell.toggled.connect(partial(self._on_invert, key))
-        adv.add_layout(grid)
-        for col in range(3):
-            grid.setColumnStretch(col, 1)
-        self.sl_trans = SliderRow("Gain translation", 0.2, 2.5, s.trans_gain, 0.1,
-                                  fmt="{:.1f}×", hint="Avant/arrière, gauche/droite, haut/bas")
-        adv.add(self.sl_trans)
-        self.tgl_autopause = ToggleCell("Pause auto hors cockpit",
-                                        bool(getattr(s, "autopause", True)))
-        self.tgl_autopause.setToolTip(
-            "Met le suivi en pause dès que MSFS quitte la vue cockpit "
-            "(menus, carte du monde, vue extérieure, drone…). Nécessite SimConnect.")
-        self.tgl_autopause.toggled.connect(self._on_autopause)
-        adv.add(self.tgl_autopause)
-        ahint = make_label("Pause le suivi hors vue cockpit via MSFS (SimConnect). "
-                           "Sans SimConnect : réglage ignoré.", size=11, color=COLORS["FAINT"])
-        ahint.setWordWrap(True)
-        adv.add(ahint)
-        right.addWidget(adv)
-
         keys = Card("Raccourcis")
         self.key_recenter = HotkeyRow("Recentrer", s.hotkey_recenter)
         self.key_pause = HotkeyRow("Pause / reprise", s.hotkey_pause)
@@ -200,10 +175,16 @@ class MainWindow(GradientRoot):
         self.key_pause.clicked.connect(lambda: self._capture_key("pause"))
         keys.add(self.key_recenter)
         keys.add(self.key_pause)
+        self.joy_recenter = HotkeyRow("Recentrer · manette", format_binding(s.joy_recenter))
+        self.joy_pause = HotkeyRow("Pause · manette", format_binding(s.joy_pause))
+        self.joy_recenter.clicked.connect(lambda: self._capture_joy("recenter"))
+        self.joy_pause.clicked.connect(lambda: self._capture_joy("pause"))
+        keys.add(self.joy_recenter)
+        keys.add(self.joy_pause)
         khint = make_label(
             "Cliquez sur une touche pour la changer (F1–F12, Inser, Fin, Page↑↓, Pause). "
-            "Actives même dans MSFS. Lancez PilotDeck avant le sim ; redémarrez MSFS après "
-            "un changement de caméra.", size=12, color=COLORS["FAINT"])
+            "Manette : cliquer puis appuyer sur un bouton. Actifs même dans MSFS.",
+            size=12, color=COLORS["FAINT"])
         khint.setWordWrap(True)
         keys.add(khint)
         right.addWidget(keys, 1)
@@ -217,6 +198,11 @@ class MainWindow(GradientRoot):
         self.lbl_error.setVisible(False)
         foot.addWidget(self.lbl_error)
         foot.addStretch(1)
+        self.btn_advanced = QPushButton("Réglages avancés…")
+        self.btn_advanced.setObjectName("link")
+        self.btn_advanced.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.btn_advanced.clicked.connect(self._open_advanced)
+        foot.addWidget(self.btn_advanced)
         self.btn_diag = QPushButton("Diagnostic")
         self.btn_diag.setObjectName("link")
         self.btn_diag.setCursor(Qt.CursorShape.PointingHandCursor)
@@ -228,7 +214,6 @@ class MainWindow(GradientRoot):
         self.sl_sens.valueChanged.connect(self._on_sens)
         self.sl_fluid.valueChanged.connect(self._on_fluid)
         self.sl_dead.valueChanged.connect(self._on_dead)
-        self.sl_trans.valueChanged.connect(self._on_trans)
         self.btn_recenter.clicked.connect(self.engine.request_recenter)
         self.btn_pause.clicked.connect(self.engine.request_toggle_pause)
         self.btn_diag.clicked.connect(self._open_diag)
@@ -272,6 +257,10 @@ class MainWindow(GradientRoot):
     def _on_fluid(self, value: float) -> None:
         self.settings.smoothing = float(value)
         self.engine.pipeline.update_settings(self.settings)
+        self._schedule_save()
+
+    def _on_expo(self, value: float) -> None:
+        self.settings.expo = float(value) / 100.0
         self._schedule_save()
 
     def _on_autopause(self, checked: bool) -> None:
@@ -320,6 +309,41 @@ class MainWindow(GradientRoot):
         self._hotkey_button(action).set_key(key)
         self._schedule_save()
         self._apply_hotkeys()
+
+    # ------------------------------------------------------- boutons joystick
+    def _joy_row(self, action: str) -> HotkeyRow:
+        return self.joy_recenter if action == "recenter" else self.joy_pause
+
+    def _capture_joy(self, action: str) -> None:
+        label = "Recentrer" if action == "recenter" else "Pause / reprise"
+        dlg = JoyCaptureDialog(self, label)
+        if dlg.exec() != QDialog.DialogCode.Accepted:
+            return
+        attr = f"joy_{action}"
+        if dlg.cleared:
+            setattr(self.settings, attr, None)
+        elif dlg.binding is not None:
+            setattr(self.settings, attr, [int(dlg.binding[0]), int(dlg.binding[1])])
+        self._joy_row(action).set_key(format_binding(getattr(self.settings, attr)))
+        self._schedule_save()
+
+    def _refresh_controls(self) -> None:
+        """Réaligne les widgets sur les réglages (après changement de profil avion)."""
+        s = self.settings
+        self.sl_sens.set_value(s.sensitivity)
+        self.sl_fluid.set_value(s.smoothing)
+        self.sl_dead.set_value(s.deadzone_deg)
+        if self.adv_dialog is not None:
+            self.adv_dialog.refresh()
+        self.dial.deadzone_deg = float(s.deadzone_deg)
+        self.dial.update()
+
+    def _open_advanced(self) -> None:
+        if self.adv_dialog is None:
+            self.adv_dialog = AdvancedDialog(self)
+        self.adv_dialog.show()
+        self.adv_dialog.raise_()
+        self.adv_dialog.activateWindow()
 
     def on_hotkey(self, action: str) -> None:
         if action == "recenter":
@@ -391,6 +415,15 @@ class MainWindow(GradientRoot):
         self.lbl_stats.setText(
             f"Jitter {snap['jitter']:.2f}°  ·  Inférence {snap['inference_ms']:.1f} ms"
             f"  ·  {snap['fps_proc']:.0f} ips")
+
+        prof = snap.get("profile") or {}
+        stamp = int(prof.get("stamp") or 0)
+        if stamp != self._profile_stamp:
+            self._profile_stamp = stamp
+            self._refresh_controls()
+        pt = str(prof.get("title") or "")
+        self.lbl_profile.setText(f"Profil avion : {pt}" if pt else "Profil avion : —")
+        self.preview.set_box(snap.get("box"))
 
         simp = snap.get("sim") or {}
         if simp.get("connected"):
@@ -728,6 +761,141 @@ class DiagnosticsDialog(QDialog):
 
     def _copy(self) -> None:
         QApplication.clipboard().setText(self.edit.toPlainText())
+
+
+class AdvancedDialog(QDialog):
+    """Réglages avancés : inversions, gains, expo, auto-pause (fenêtre à part)."""
+
+    def __init__(self, win: "MainWindow"):
+        super().__init__(win)
+        self._win = win
+        s = win.settings
+        self.setWindowTitle("PilotDeck — réglages avancés")
+        self.setModal(False)
+        self.resize(660, 500)
+        v = QVBoxLayout(self)
+        v.setContentsMargins(24, 20, 24, 16)
+        v.setSpacing(10)
+        v.addWidget(make_label("Réglages avancés", size=18, weight=700))
+        grid = QGridLayout()
+        grid.setHorizontalSpacing(16)
+        grid.setVerticalSpacing(10)
+        keys = [("yaw", "Inverser Yaw"), ("pitch", "Inverser Pitch"),
+                ("roll", "Inverser Roll"), ("x", "Inverser X"),
+                ("y", "Inverser Y"), ("z", "Inverser Z")]
+        self.toggles: dict[str, ToggleCell] = {}
+        for i, (key, label) in enumerate(keys):
+            cell = ToggleCell(label, bool(getattr(s, f"invert_{key}")))
+            self.toggles[key] = cell
+            grid.addWidget(cell, i // 3, i % 3)
+            cell.toggled.connect(partial(win._on_invert, key))
+        for col in range(3):
+            grid.setColumnStretch(col, 1)
+        v.addLayout(grid)
+        self.sl_trans = SliderRow("Gain translation", 0.2, 2.5, s.trans_gain, 0.1,
+                                  fmt="{:.1f}×", hint="Avant/arrière, gauche/droite, haut/bas")
+        self.sl_trans.valueChanged.connect(win._on_trans)
+        v.addWidget(self.sl_trans)
+        self.sl_expo = SliderRow("Expo (douceur)", 0, 80, s.expo * 100.0, 5, fmt="{:.0f} %",
+                                 hint="Courbe plus douce autour du centre (0 % = linéaire)")
+        self.sl_expo.valueChanged.connect(win._on_expo)
+        v.addWidget(self.sl_expo)
+        self.tgl_autopause = ToggleCell("Pause auto hors cockpit",
+                                        bool(getattr(s, "autopause", True)))
+        self.tgl_autopause.setToolTip(
+            "Met le suivi en pause dès que MSFS quitte la vue cockpit "
+            "(menus, carte du monde, vue extérieure, drone…). Nécessite SimConnect.")
+        self.tgl_autopause.toggled.connect(win._on_autopause)
+        v.addWidget(self.tgl_autopause)
+        ahint = make_label("Pause le suivi hors vue cockpit via MSFS (SimConnect). "
+                           "Sans SimConnect : réglage ignoré.", size=11, color=COLORS["FAINT"])
+        ahint.setWordWrap(True)
+        v.addWidget(ahint)
+        v.addStretch(1)
+        row = QHBoxLayout()
+        row.addStretch(1)
+        btn = QPushButton("Fermer")
+        btn.setObjectName("ghost")
+        btn.setCursor(Qt.CursorShape.PointingHandCursor)
+        btn.clicked.connect(self.close)
+        row.addWidget(btn)
+        v.addLayout(row)
+        # miroirs (scripts, rafraîchissement de profil)
+        win.toggles = self.toggles
+        win.sl_trans = self.sl_trans
+        win.sl_expo = self.sl_expo
+        win.tgl_autopause = self.tgl_autopause
+
+    def refresh(self) -> None:
+        s = self._win.settings
+        self.sl_trans.set_value(s.trans_gain)
+        self.sl_expo.set_value(s.expo * 100.0)
+        for key, cell in self.toggles.items():
+            cell.switch.blockSignals(True)
+            cell.switch.setChecked(bool(getattr(s, f"invert_{key}")))
+            cell.switch.blockSignals(False)
+        self.tgl_autopause.switch.blockSignals(True)
+        self.tgl_autopause.switch.setChecked(bool(getattr(s, "autopause", True)))
+        self.tgl_autopause.switch.blockSignals(False)
+
+
+class JoyCaptureDialog(QDialog):
+    """Attend l'appui d'un bouton joystick (winmm). « Effacer » retire le binding."""
+
+    def __init__(self, parent, action_label: str):
+        super().__init__(parent)
+        self.setWindowTitle("Bouton joystick")
+        self.setModal(True)
+        self.setFixedSize(500, 230)
+        self.binding: tuple[int, int] | None = None
+        self.cleared = False
+        v = QVBoxLayout(self)
+        v.setContentsMargins(24, 20, 24, 18)
+        v.setSpacing(8)
+        v.addWidget(make_label(f"Bouton joystick pour « {action_label} »", size=17, weight=700))
+        n = joy_count()
+        if n <= 0:
+            msg = "Aucun joystick détecté (winmm). Branchez la manette puis réessayez."
+        else:
+            msg = "Appuyez sur un bouton de votre joystick…"
+        self.prompt = make_label(msg, size=15, weight=700, color=COLORS["ACCENT_INK"])
+        v.addWidget(self.prompt)
+        v.addStretch(1)
+        row = QHBoxLayout()
+        row.setSpacing(10)
+        btn_clear = QPushButton("Effacer le binding")
+        btn_clear.setObjectName("ghost")
+        btn_clear.setCursor(Qt.CursorShape.PointingHandCursor)
+        btn_clear.clicked.connect(self._clear)
+        btn_cancel = QPushButton("Annuler")
+        btn_cancel.setObjectName("ghost")
+        btn_cancel.setCursor(Qt.CursorShape.PointingHandCursor)
+        btn_cancel.clicked.connect(self.reject)
+        row.addWidget(btn_clear)
+        row.addWidget(btn_cancel)
+        row.addStretch(1)
+        v.addLayout(row)
+        self._watcher = ButtonWatcher() if n > 0 else None
+        self._timer = QTimer(self)
+        self._timer.setInterval(30)
+        self._timer.timeout.connect(self._poll)
+        if self._watcher is not None:
+            self._watcher.poll()          # relève l'état initial (boutons déjà tenus)
+            self._timer.start()
+
+    def _poll(self) -> None:
+        if self._watcher is None:
+            return
+        hit = self._watcher.poll()
+        if hit is not None:
+            self.binding = hit
+            self._timer.stop()
+            self.accept()
+
+    def _clear(self) -> None:
+        self._timer.stop()
+        self.cleared = True
+        self.accept()
 
 
 # --------------------------------------------------------------- capture touche

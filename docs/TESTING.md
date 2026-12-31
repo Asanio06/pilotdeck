@@ -2,7 +2,7 @@
 
 ## Automatisé (à chaque push, CI GitHub Actions)
 
-### Linux (`pytest`, 38 tests)
+### Linux (`pytest`, 42 tests)
 - `tests/test_core.py` : Pose, One-Euro, paramètres de fluidité, FSM de suivi,
   deadzone, limite douce, mapping, pipeline (auto-neutre, échelon, perte de visage,
   pause/reprise sans saut, recentrage, **vitesse estimée**, **extrapolation plafonnée**).
@@ -76,3 +76,15 @@
   RECV_QUIT, buffers invalides, politique `should_auto_pause` (offs, déconnecté, cockpit,
   états hors cockpit 3/4/12/13/21/24, état inconnu, sim en pause).
 - Auto-test gelé Windows : 19/19 (voir job « Release »).
+
+## 0.5.0
+
+- `tests/test_profiles.py` : expo (neutralité, dominance, borne), snapshot/apply/switch
+  de profils (sauvegarde ancien avion, réapplique, titre identique/vide), format/parse
+  des bindings joystick.
+- Audit tailles colonne droite : `card.height() >= card.sizeHint().height()` sur 1180×820
+  (aucune carte comprimée) + `QLabel` non tronqué + contrastes.
+- Script interactif offscreen : bascule de profil → sliders/toggles réalignés ; clic toggle
+  dans la fenêtre avancée → settings ; slider expo → setting.
+- Recette manuelle : créer un vol avec avion A, modifier les réglages, changer d'avion (B),
+  vérifier que les réglages de A reviennent en repassant sur A ; lier un bouton manette.

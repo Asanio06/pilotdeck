@@ -23,6 +23,10 @@ d'opentrack (licence ISC). Tout le traitement d'image reste sur votre PC.
   rien ne reste après un arrêt normal.
 - **Assistant de premier lancement** : caméra → éclairage → position de vol (3 étapes).
 - **Thème clair « papier & encre »** : lisible, contrasté, différent des dashboards sombres.
+- **Profils par avion** : les réglages sont mémorisés automatiquement pour chaque avion
+  (titre SimConnect) et rappelés au changement d'avion.
+- **Boutons manette** : Recentrer/Pause liables à un bouton joystick (winmm, sans pilote).
+- **Expo** : courbe plus douce autour du centre, en complément de la sensibilité.
 - **Auto-pause hors cockpit (optionnel, SimConnect)** : le suivi se suspend dans les menus /
   carte du monde / vues externes et reprend dans le cockpit — chip « Sim » dans l'en-tête.
 - **Diagnostic intégré** : auto-test du modèle, du pipeline et du pont NPClient.

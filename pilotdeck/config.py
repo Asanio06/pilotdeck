@@ -39,6 +39,7 @@ class Settings:
     # avancés
     roll_gain: float = 0.8
     trans_gain: float = 1.0
+    expo: float = 0.0                 # courbe douce autour du centre (0..0.9)
     invert_yaw: bool = False
     invert_pitch: bool = False
     invert_roll: bool = False
@@ -53,6 +54,14 @@ class Settings:
     # intégration simulateur (optionnelle, SimConnect)
     autopause: bool = True           # pause auto hors cockpit / sim en pause
     simconnect_dll: str = ""         # chemin explicite vers SimConnect.dll
+
+    # profils par avion (clé = TITLE SimConnect) — mémorisés automatiquement
+    profiles: dict = field(default_factory=dict)
+    active_aircraft: str = ""
+
+    # boutons joystick [joy_id, bouton] (optionnels, winmm)
+    joy_recenter: list | None = None
+    joy_pause: list | None = None
 
     # divers
     wizard_done: bool = False

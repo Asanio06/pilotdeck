@@ -1,4 +1,4 @@
-# Spécification — PilotDeck 0.4.0
+# Spécification — PilotDeck 0.5.0
 
 > Head tracking webcam pour Microsoft Flight Simulator 2020 / 2024.
 > Ce document fixe le périmètre de la version 0.2.0 (« première version utilisable »),
@@ -166,3 +166,23 @@ sans laisser de trace dans le registre à la fermeture.
 ### Non-fonctionnel
 - NFR-14 : aucune écriture SimConnect (pas de SetDataOnSimObject, pas de transmettre) ;
   l'auto-pause ne doit ajouter aucune latence au pipeline (traitement hors thread temps réel).
+
+
+---
+
+## 11. Ajouts de la version 0.5.0 — profils, expo, manette, confort
+
+| ID | Exigence | Vérification |
+|---|---|---|
+| FR-39 | Profils par avion : les champs de réglage (liste `PROFILE_FIELDS`) sont mémorisés sous le `TITLE` SimConnect ; au changement d'avion l'ancien est sauvé, le nouveau est appliqué s'il existe ; les widgets se réalignent | `tests/test_profiles.py` + script UI offscreen (stamp → refresh) |
+| FR-40 | Expo : `apply_expo` (k borné 0..0.9), appliqué après la zone morte sur signal normalisé par la limite ; expo=0 strictement neutre | `test_expo_neutral_at_zero_and_softens_center` |
+| FR-41 | Boutons joystick : capture (watcher), format « J0·B5 », liaison Pause/Recentrer, action sur front montant ; sans joystick : aucun effet | `test_joystick_binding_format_parse` ; recette manuelle |
+| FR-42 | Cadre du visage dans l'aperçu (coordonnées normalisées), `None` si visage perdu | `last_box` du landmarker + rendu |
+| FR-43 | Réglages avancés dans une fenêtre dédiée (lien en pied), sans compression des cartes de la colonne droite | audit tailles (`height >= sizeHint`) + captures |
+
+### Non-fonctionnel
+- NFR-15 : la colonne droite ne doit jamais être comprimée : `card.height() >= card.sizeHint().height()`
+  pour la taille par défaut 1180×820. Vérifié par script.
+
+### Limites / différé
+- Courbes multi-points par axe : reportées à une version ultérieure.

@@ -46,6 +46,8 @@ class FakeEngine:
                           sim={"connected": True, "camera_state": 2, "sim_paused": False,
                                "title": "Cessna 172 Skyhawk", "error": "", "dll": "",
                                "available": True},
+                          box=(0.36, 0.18, 0.66, 0.62),
+                          profile={"title": "Cessna 172 Skyhawk", "applied": True, "stamp": 1},
                           writer="freetrack", bridge_ok=True, error="")
     def snapshot(self):
         return dict(self.state)
@@ -70,6 +72,13 @@ def main():
     out = "/tmp/pilotdeck_ui.png"
     win.grab().save(out)
     print("saved", out)
+
+    # fenêtre « réglages avancés »
+    win._open_advanced()
+    app.processEvents()
+    win.adv_dialog.grab().save("/tmp/pilotdeck_adv.png")
+    win.adv_dialog.close()
+    app.processEvents()
 
     # wizard pages
     win.show_wizard()

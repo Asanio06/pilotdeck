@@ -1,45 +1,47 @@
-# PilotDeck v0.4.0 — auto-pause SimConnect, exécutable Windows officiel
+# PilotDeck v0.5.0 — profils par avion, expo, boutons manette, cadre visage
 
 ## Télécharger
 
-- **`PilotDeck-v0.4.0-windows-x64.zip`** — exécutable PyInstaller (Windows x64), produit et
-  auto-testé par la CI GitHub : dézipper, lancer `PilotDeck.exe`.
-- `PilotDeck-v0.4.0-windows-x64-portable.zip` — variante « Python embarqué » (plan B),
-  dézipper et double-cliquer `PilotDeck.bat`.
-- `SHA256SUMS.txt`, `selftest.json` — vérification / résultat de l'auto-test du binaire gelé.
+- **`PilotDeck-v0.5.0-windows-x64.zip`** — exécutable Windows x64 construit et auto-testé par la CI
+  (dézipper, lancer `PilotDeck.exe`).
+- `PilotDeck-v0.5.0-windows-x64-portable.zip` — variante Python embarqué (plan B, `PilotDeck.bat`).
+- `SHA256SUMS.txt`, `selftest.json` — vérification / auto-test du binaire gelé.
 
 ## Nouveautés
 
-### Auto-pause via SimConnect (optionnel)
-- PilotDeck lit dans MSFS : `CAMERA STATE` (sait si la vue est **cockpit**), l'évènement
-  **Pause**, et le **TITRE** de l'avion.
-- Dès que la vue quitte le cockpit (menus, carte du monde, vue extérieure, drone, hangar…)
-  ou que le sim est en pause, **le suivi est suspendu automatiquement** (la vue ne part plus
-  en vrille) ; il reprend tout seul au retour dans le cockpit (recalage neutre automatique).
-- Anti-rebond 0,4 s pour absorber les transitions de chargement.
-- Nouveau chip d'en-tête : `Sim : cockpit` / `Sim : hors cockpit` / `Sim : hors ligne`
-  (survol = titre de l'avion).
-- Nouveau réglage « Pause auto hors cockpit » dans la carte Avancé.
-- **100 % optionnel** : sans `SimConnect.dll`, rien ne change (chip « hors ligne »).
-  Pour l'activer : installer le SDK MSFS 2024 (par défaut `C:\MSFS 2024 SDK`) ou déposer
-  `SimConnect.dll` à côté de PilotDeck / dans `%LOCALAPPDATA%\PilotDeck\`.
-  PilotDeck cherche aussi dans `%MSFS_SDK%`, les dossiers Steam courants, et accepte un
-  chemin explicite (`simconnect_dll` dans `settings.json`).
+### Profils par avion (SimConnect)
+- Les réglages (sensibilité, fluidité, zone morte, gains, expo, inversions) sont
+  **mémorisés automatiquement par avion** dès que SimConnect donne le `TITLE`.
+- Au changement d'avion : les réglages courants sont enregistrés sous l'ancien avion,
+  puis le profil du nouvel avion est appliqué (sliders et interrupteurs se mettent à jour).
+- « Profil avion : … » s'affiche dans Réglages rapides. Sans SimConnect : masqué.
 
-### Windows exe — enfin débloqué
-- La CI GitHub a tourné : les 2 bugs qui faisaient échouer le job Windows sont corrigés :
-  - l'auto-test du binaire gelé plantait sur un caractère `≈` non encodable en cp1252
-    (stdio forcé en UTF-8 + messages ASCII) ;
-  - le test « lecture NPClient64 » attendait `rc == 1` alors que `NP_GetData` renvoie
-    `NPCLIENT_STATUS_OK == 0` (sémantique opentrack) — corrigé.
-- Test Linux CI : dépendances système MediaPipe (`libegl1`, `libgl1`…) installées + `pythonpath`.
-- **19/19 contrôles de l'auto-test passent sur Windows** (modèle, pose, pipeline, shared
-  memory, pont NPClient, hook registre).
+### Expo (douceur)
+- Nouveau réglage **Expo** (0–80 %) : courbe plus douce autour du centre, réglage fin
+  sans toucher à la sensibilité. 0 % = linéaire (aucun changement pour les réglages existants).
+
+### Boutons joystick (winmm, sans pilote)
+- Dans **Raccourcis** : « Recentrer · manette » et « Pause · manette ». Cliquer puis
+  appuyer sur un bouton du joystick ; « Effacer le binding » pour retirer.
+- Détection par `joyGetPosEx` (winmm), front montant uniquement, 16 appareils / 32 boutons.
+
+### Interface
+- Les **réglages avancés** (inversions, gain translation, expo, pause auto) sont
+  déplacés dans une **fenêtre dédiée** (lien « Réglages avancés… » en pied) : la colonne
+  de droite est de nouveau aérée, plus aucun texte écrasé.
+- **Cadre du visage** dessiné autour de la tête dans l'aperçu caméra (blanc + orange),
+  calculé sur les landmarks MediaPipe (aucun coût).
+- Profil avion + pastille d'état Sim dans l'en-tête (repris de la 0.4.0).
+
+### Interne
+- `profiles.py` (snapshot/apply/switch), `joystick.py` (winmm + watcher + binder).
+- 42 tests (expo, profils, format/parse binding, + les 38 précédents).
+- Correctifs CI 0.4.0 inclus : libEGL/libGLES2, pythonpath, stdio UTF-8, NP_GetData rc=0.
 
 ## Rappel
-- `F9` recentrer, `F10` pause/reprise (rebindables), lancez PilotDeck avant MSFS.
-- Un seul logiciel de tracking à la fois.
+`F9` recentrer, `F10` pause (rebindables clavier + manette), lancez PilotDeck avant MSFS,
+un seul logiciel de tracking à la fois.
 
 ## Limites connues
-- Profils par avion (le titre est lu mais pas encore utilisé pour des réglages par avion).
-- Boutons joystick (HID) et courbes par axe : roadmap.
+- Courbes par axe (multi-points) : roadmap.
+- Profils : le nom vient de `TITLE` SimConnect (ex. « Cessna 172 Skyhawk »), pas de renommage.

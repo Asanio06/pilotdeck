@@ -198,3 +198,20 @@ SimConnectClient (thread dédié, ctypes WinDLL)
 - `parse_dispatch`, `parse_camera_state`, `parse_title`, `should_auto_pause` sont purs et
   testés sur Linux (aucun DLL requis).
 - Le client ne fait **aucune écriture** dans le sim (lecture seule).
+
+
+## 12. Profils par avion, expo, manette (0.5.0)
+
+- `profiles.py` : `snapshot(settings)` → dict des `PROFILE_FIELDS` (sensibilité, fluidité,
+  zone morte, gains, expo, 6 inversions). `switch_aircraft(settings, title)` : sauve les
+  réglages courants sous `active_aircraft`, applique `profiles[title]` s'il existe.
+  `Engine._update_profile(now)` (appelé dans `_update_auto_pause`) déclenche la bascule
+  quand le `TITLE` change et ré-autosauve le profil actif toutes les ~1 s. Chaque bascule
+  incrémente `profile.stamp` du snapshot → l'UI appelle `_refresh_controls()`.
+- `core/mapping.apply_expo` : y = (1−k)x + kx³ sur x normalisé ∈ [-1,1], k = expo (0..0.9),
+  appliqué avant le gain et la saturation douce ; neutralité stricte à k=0.
+- `joystick.py` : `joyGetPosEx` (winmm) polling ; `ButtonWatcher` (capture UI, QTimer 30 ms) ;
+  `JoystickBinder` (thread 30 ms, ré-évalue les bindings à chaque tour, front montant).
+- UI : `AdvancedDialog` (inversions, gains, expo, auto-pause) ouvert par le lien du pied ;
+  `CameraPreview.set_box()` dessine le cadre du visage (coordonnées normalisées issues des
+  landmarks MediaPipe, `HeadLandmarker.last_box`).

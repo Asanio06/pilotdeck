@@ -3,6 +3,23 @@
 Le format suit [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) et
 [SemVer](https://semver.org/lang/fr/).
 
+## [0.5.0] — 2026-12-31
+
+### Ajouté
+- **Profils par avion** (`profiles.py`) : mémorisation/restauration automatique des réglages
+  sous le `TITLE` SimConnect ; sauvegarde de l'ancien avion au changement ; rafraîchissement
+  des widgets ; autosave ~1 Hz ; libellé « Profil avion : … ».
+- **Expo** : `apply_expo` (courbe (1−k)x + kx³), réglage 0–80 %, intégré à `map_axis`/`MapParams`.
+- **Boutons joystick** (`joystick.py`, winmm `joyGetPosEx`) : liaisons Recentrer/Pause,
+  capture interactive (ButtonWatcher + dialogue), `JoystickBinder` à front montant.
+- **Cadre visage** dans l'aperçu caméra (landmarks MediaPipe → `last_box` dans le snapshot).
+- **Fenêtre Réglages avancés** dédiée (lien en pied) : la colonne droite respire, plus rien
+  d'écrasé ; dialogues de capture joystick.
+
+### Corrigé
+- Surcharge de la colonne droite (cartes RÉGLAGES/AVANCÉ/RACCOURCIS compressées sous leur
+  `sizeHint` en 0.4.0) : best fixed → audit de tailles automatisé (`height < sizeHint`).
+
 ## [0.4.0] — 2026-12-31
 
 ### Ajouté
@@ -99,3 +116,4 @@ Première version utilisable.
 [0.2.0]: https://github.com/Asanio06/pilotdeck/releases/tag/v0.2.0
 [0.3.0]: https://github.com/Asanio06/pilotdeck/releases/tag/v0.3.0
 [0.4.0]: https://github.com/Asanio06/pilotdeck/releases/tag/v0.4.0
+[0.5.0]: https://github.com/Asanio06/pilotdeck/releases/tag/v0.5.0

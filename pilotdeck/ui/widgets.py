@@ -338,7 +338,14 @@ class CameraPreview(QWidget):
         self.setMinimumHeight(150)
         self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Expanding)
         self._img: Optional[QImage] = None
+        self._box: Optional[tuple] = None
         self.placeholder = "Aucune image caméra"
+
+    def set_box(self, box) -> None:
+        """Rectangle du visage en coordonnées normalisées (x0, y0, x1, y1) ou None."""
+        if box != self._box:
+            self._box = box
+            self.update()
 
     def set_frame_bgr(self, bgr) -> None:
         import cv2
@@ -370,6 +377,19 @@ class CameraPreview(QWidget):
             p.setPen(QColor(COLORS["FAINT"]))
             p.setFont(make_font(12))
             p.drawText(r, Qt.AlignmentFlag.AlignCenter, self.placeholder)
+        if self._img is not None and self._box is not None:
+            bx0, by0, bx1, by1 = self._box
+            iw, ih = self._img.width(), self._img.height()
+            scale = max(r.width() / iw, r.height() / ih)
+            dw, dh = iw * scale, ih * scale
+            ox = r.x() + (r.width() - dw) / 2.0
+            oy = r.y() + (r.height() - dh) / 2.0
+            br = QRectF(ox + bx0 * dw, oy + by0 * dh, (bx1 - bx0) * dw, (by1 - by0) * dh)
+            p.setBrush(Qt.BrushStyle.NoBrush)
+            p.setPen(QPen(QColor(255, 255, 255, 190), 3.0))
+            p.drawRoundedRect(br, 10, 10)
+            p.setPen(QPen(QColor(COLORS["ACCENT"]), 2.0))
+            p.drawRoundedRect(br, 10, 10)
         p.setClipping(False)
         p.setBrush(Qt.BrushStyle.NoBrush)
         p.setPen(QPen(QColor(COLORS["BORDER"]), 1.0))
