@@ -3,6 +3,17 @@
 Le format suit [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) et
 [SemVer](https://semver.org/lang/fr/).
 
+## [0.24.0] — 2026-12-31
+
+### Corrigé (lissage au repos : tremblement par rafales)
+- Seuil unique 4 °/s (EMA 0,35) → la veille battait dès que le bruit de repos dépassait ~0,3°
+  (8,8 % des trames > 4 °/s à σ_in 0,3° ; 77,5 % à σ_in 0,5°).
+- Hystérésis : entrée en veille sous **8 °/s** (EMA **0,20**) pendant 0,15 s cumulés (compteur
+  à fuite), sortie seulement au-delà de **18 °/s**. Mesuré : veille 100 % du temps pour σ_in
+  0,15–0,8°, σ de sortie ÷3 (0,089→0,030 ; 0,182→0,062 ; 0,314→0,105 ; 0,527→0,174°).
+- `test_hysteresis_no_flapping_with_moderate_noise` ; tests passés aux nouveaux seuils →
+  126 tests.
+
 ## [0.23.0] — 2026-12-31
 
 ### Corrigé (revue 0.17 → 0.22)
@@ -396,3 +407,4 @@ Première version utilisable.
 [0.21.0]: https://github.com/Asanio06/pilotdeck/releases/tag/v0.21.0
 [0.22.0]: https://github.com/Asanio06/pilotdeck/releases/tag/v0.22.0
 [0.23.0]: https://github.com/Asanio06/pilotdeck/releases/tag/v0.23.0
+[0.24.0]: https://github.com/Asanio06/pilotdeck/releases/tag/v0.24.0

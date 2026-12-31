@@ -1,4 +1,4 @@
-# Spécification — PilotDeck 0.23.0
+# Spécification — PilotDeck 0.24.0
 
 > Head tracking webcam pour Microsoft Flight Simulator 2020 / 2024.
 > Ce document fixe le périmètre de la version 0.2.0 (« première version utilisable »),
@@ -443,3 +443,13 @@ sans effet (15,4 ms) → ROI crop abandonné, piste GPU retenue.
 | FR-132 | Repli d'ouverture : driver ignorant le FPS du constructeur → candidat suivant réglé par `set()` sur le **même handle** ; params refusés → ouverture simple + `_apply` | 2 tests dans `tests/test_camera.py` |
 | FR-133 | Sortie de veille douce : offset = out − pose mémorisé, extincteur τ 0,06 s, `out = pose + offset` ; pas de marche > ~1,2° | `test_resume_is_smooth_and_immediate` |
 | FR-134 | `ruff` F821/F811/E9 sans erreur sur `pilotdeck/` et `tests/` | exécution locale |
+
+---
+
+## 34. Correctif 0.24.0 — veille douce : hystérésis anti-battement
+
+| ID | Exigence | Vérification |
+|---|---|---|
+| FR-135 | Entrée en veille : vitesse EMA (α 0,20) < **8 °/s** pendant **0,15 s** cumulés (compteur à fuite ±dt) ; sortie : vitesse > **18 °/s** | `tests/test_hold.py` |
+| FR-136 | Aucun battement avec bruit de repos ±0,12° : veille atteinte puis 0 sortie sur 300 trames ; p2p sortie < 0,10° pour 0,24° en entrée | `test_hysteresis_no_flapping_with_moderate_noise` |
+| FR-137 | Pipeline réel à 15° de lacet : veille 100 % du temps pour σ_in 0,15–0,8° ; σ out ÷3 (0,089→0,030 ; 0,182→0,062 ; 0,314→0,105 ; 0,527→0,174°) | script de mesure (notes de version) |

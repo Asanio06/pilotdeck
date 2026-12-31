@@ -2,7 +2,7 @@
 
 ## Automatisé (à chaque push, CI GitHub Actions)
 
-### Linux (`pytest`, 125 tests)
+### Linux (`pytest`, 126 tests)
 - `tests/test_core.py` : Pose, One-Euro, paramètres de fluidité, FSM de suivi,
   deadzone, limite douce, mapping, pipeline (auto-neutre, échelon, perte de visage,
   pause/reprise sans saut, recentrage, **vitesse estimée**, **extrapolation plafonnée**).
@@ -236,3 +236,12 @@
 - `tests/test_hold.py` : reprise après veille = rattrapage doux par offset (pas max 4,6°,
   convergence < 0,2° en 0,5 s).
 - `ruff check --select F821,F811,E9` : propre.
+
+## 0.24.0
+- `tests/test_hold.py` : `test_hysteresis_no_flapping_with_moderate_noise` (bruit ±0,12° :
+  veille en 9 trames, 0 sortie sur 300, p2p sortie 0,046° pour 0,24° en entrée) ; seuils des
+  autres tests = entrée 8 °/s, sortie 18 °/s, dwell 0,15 s, EMA 0,20.
+- Mesure pipeline (15° de lacet, 12 s) : veille 100 % pour σ_in 0,15/0,3/0,5/0,8° ; σ sortie
+  0,030/0,062/0,105/0,174° (contre 0,089/0,182/0,314/0,527° sans l'option).
+- Manuel Windows : activer « Lissage renforcé au repos (doux) », poser la tête → la vue ne doit
+  plus trembler par rafales ; un mouvement franc repart immédiatement.

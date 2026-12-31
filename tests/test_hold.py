@@ -95,3 +95,20 @@ def test_translations_never_damped():
     o = h.apply(Pose(yaw=0.0, x=123.0), DT)
     assert o.x == 123.0                              # translation intacte
     assert h.locked
+
+
+def test_hysteresis_no_flapping_with_moderate_noise():
+    """Bruit ±0,12° : l'ancien seuil unique (4 °/s) battait veille/actif → tremblement."""
+    h = StillHold(ON)
+    rng = random.Random(9)
+    for _ in range(40):
+        h.apply(Pose(yaw=15.0 + rng.uniform(-0.12, 0.12)), DT)
+    assert h.locked
+    flags, outs = [], []
+    for _ in range(300):
+        o = h.apply(Pose(yaw=15.0 + rng.uniform(-0.12, 0.12)), DT)
+        flags.append(h.locked)
+        outs.append(o.yaw)
+    assert all(flags)                         # aucune sortie de veille grâce à l'hystérésis
+    tail = outs[-180:]
+    assert max(tail) - min(tail) < 0.10       # amorti vs 0,24° crête-à-crête en entrée
