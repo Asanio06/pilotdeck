@@ -3,6 +3,22 @@
 Le format suit [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) et
 [SemVer](https://semver.org/lang/fr/).
 
+## [0.5.2] — 2026-12-31
+
+### Corrigé
+- **Caméra « 10 ips »** : sonde ips exécutée pendant l'import MediaPipe (GIL) → faux 10 ips
+  → formats 60 rejetés → repli sur la règle `fps ≤ 30 → accepté sans mesure`. Désormais :
+  probe caméra seule avant le chargement MediaPipe (`wait_ready`), mesure après 2 images de
+  chauffe (timing 1re→Nème, `grab()` sans décodage, sortie anticipée), seuil `fps_threshold`
+  = 80 % de la cible pour TOUS les formats, repli sur le meilleur mesuré, watchdog de
+  renégociation si le débit réel < 60 % de l'annoncé après 5 s.
+- **Journal caméra** : `camera.log` + section « Caméra » dans le Diagnostic (essais détaillés).
+- **Sliders** : `FlatSlider` peint main (poignet rond complet, halo, piste contrastée, clic
+  direct, molette), virgule décimale française.
+
+### Ajouté
+- `tests/test_camera.py` : `fps_threshold`, `_measure_fps` sur caméras factices (100 ips, 12 ips, morte).
+
 ## [0.5.1] — 2026-12-31
 
 ### Ajouté
@@ -127,3 +143,4 @@ Première version utilisable.
 [0.4.0]: https://github.com/Asanio06/pilotdeck/releases/tag/v0.4.0
 [0.5.0]: https://github.com/Asanio06/pilotdeck/releases/tag/v0.5.0
 [0.5.1]: https://github.com/Asanio06/pilotdeck/releases/tag/v0.5.1
+[0.5.2]: https://github.com/Asanio06/pilotdeck/releases/tag/v0.5.2

@@ -103,13 +103,6 @@ QPushButton#link {
     padding: 4px 6px;
 }
 QPushButton#link:hover { color: $ACCENT_INK; }
-QSlider::groove:horizontal { height: 6px; background: #E6DFCF; border-radius: 3px; }
-QSlider::sub-page:horizontal { background: $ACCENT; border-radius: 3px; }
-QSlider::handle:horizontal {
-    width: 16px; height: 16px; margin: -6px 0;
-    border-radius: 8px; background: #FFFFFF; border: 2px solid $ACCENT;
-}
-QSlider::handle:horizontal:hover { border-color: #FF8A4C; }
 QComboBox {
     background: #FBF8F1; border: 1px solid #D9D0BD; border-radius: 10px;
     padding: 8px 12px; color: $INK;

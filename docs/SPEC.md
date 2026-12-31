@@ -1,4 +1,4 @@
-# Spécification — PilotDeck 0.5.1
+# Spécification — PilotDeck 0.5.2
 
 > Head tracking webcam pour Microsoft Flight Simulator 2020 / 2024.
 > Ce document fixe le périmètre de la version 0.2.0 (« première version utilisable »),
@@ -196,3 +196,17 @@ sans laisser de trace dans le registre à la fermeture.
 |---|---|---|
 | FR-44 | Une seule instance GUI à la fois : la seconde affiche un avertissement et quitte sans toucher au matériel | `tests/test_instance.py` ; recette Windows |
 | FR-45 | « Réinitialiser les réglages » restaure les `PROFILE_FIELDS` aux défauts (`Settings()`), met à jour le profil de l'avion actif et réaligne l'UI | script offscreen (`_reset_profile_fields`) |
+
+
+---
+
+## 13. Correctif 0.5.2 — négociation caméra & sliders
+
+| ID | Exigence | Vérification |
+|---|---|---|
+| FR-46 | La sonde ips s'exécute avant tout import MediaPipe (`camera.start(); wait_ready()` avant le thread de traitement) | revue `Engine.start` |
+| FR-47 | Mesure : 2 images jetées, débit = (N−1)/(t_N−t_1) via `grab()`, sortie anticipée à 6 images si ≥ seuil, fenêtre ≤ 0,9 s / 24 images | `test_measure_fps_*` |
+| FR-48 | Aucun format accepté sans mesure : seuil `fps_threshold(fps) = max(12, 0.8·fps)` pour tous les formats ; repli = meilleur débit mesuré | `test_fps_threshold_blocks_fake_30fps_config` + revue `_open` |
+| FR-49 | Watchdog : débit réel < 60 % de l'annoncé après 5 s → une renégociation (+ note) | revue `CameraStream.run` |
+| FR-50 | Journal des essais caméra dans `camera.log` et dans le Diagnostic | revue `_write_notes`, `DiagnosticsDialog` |
+| FR-51 | Sliders peints maison (`FlatSlider`) : poignet rond fermé, remplissage/restant propres, clic direct, molette, virgule décimale | capture zoom×2 + revue |

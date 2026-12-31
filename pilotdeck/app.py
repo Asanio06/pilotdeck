@@ -106,7 +106,14 @@ class Engine:
         except Exception as exc:  # pragma: no cover
             with self._status_lock:
                 self._status["error"] = f"hook: {exc}"
+        # La caméra négocie seule (ips mesurés) AVANT que MediaPipe ne s'importe/charge :
+        # l'import de MediaPipe monopolisait le GIL et faussait la mesure (10 ips mesurés
+        # au lieu de 60 → l'app choisissait le mauvais format).
         self.camera.start()
+        try:
+            self.camera.wait_ready(8.0)
+        except Exception:
+            pass
         self.sim.start()
         self._joy.start()
 

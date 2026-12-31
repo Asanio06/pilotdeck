@@ -2,7 +2,7 @@
 
 ## Automatisé (à chaque push, CI GitHub Actions)
 
-### Linux (`pytest`, 43 tests)
+### Linux (`pytest`, 47 tests)
 - `tests/test_core.py` : Pose, One-Euro, paramètres de fluidité, FSM de suivi,
   deadzone, limite douce, mapping, pipeline (auto-neutre, échelon, perte de visage,
   pause/reprise sans saut, recentrage, **vitesse estimée**, **extrapolation plafonnée**).
@@ -93,3 +93,9 @@
 - `tests/test_instance.py` : verrou d'instance unique (acquisition, refus du second, libération).
 - Script offscreen : `_reset_profile_fields` remet settings/sliders/toggles aux défauts et
   réécrit le profil de l'avion actif.
+
+## 0.5.2
+- `tests/test_camera.py` : seuil 60→48 / 30→24 / 15→12 (10 ips refusé pour un 30),
+  `_measure_fps` sur caméra factice 100 ips (sortie anticipée), 12 ips, morte.
+- Recette : bouton Diagnostic → section Caméra (format, annoncé, mesuré, essais) ;
+  vérifier que le chip caméra affiche un débit mesuré cohérent (≈60 sur Brio en 720p60).

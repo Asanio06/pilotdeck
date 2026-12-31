@@ -226,6 +226,95 @@ class HeadDial(QWidget):
                    "YAW  ←→   ·   PITCH  ↑↓")
 
 
+class FlatSlider(QSlider):
+    """QSlider peint à la main : piste fine arrondie, remplissage accent, poignet rond net.
+
+    Le rendu QSS/Fusion de la poignée était clippé en haut sous Windows (cercle ouvert) :
+    ici tout est dessiné nous-mêmes (géométrie et couleurs maîtrisées), et le clic sur la
+    piste place directement le poignet.
+    """
+
+    def __init__(self, parent=None):
+        super().__init__(Qt.Orientation.Horizontal, parent)
+        self.setFixedHeight(24)
+        self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
+        self.setCursor(Qt.CursorShape.PointingHandCursor)
+        self._dragging = False
+
+    # --- géométrie ---------------------------------------------------------
+    @staticmethod
+    def _margin() -> float:
+        return 9.0
+
+    def _track_rect(self) -> QRectF:
+        h = 6.0
+        return QRectF(self._margin(), (self.height() - h) / 2.0,
+                      max(1.0, self.width() - 2.0 * self._margin()), h)
+
+    def _cx(self) -> float:
+        span = max(1, self.maximum() - self.minimum())
+        t = (self.value() - self.minimum()) / span
+        r = self._track_rect()
+        return r.left() + t * r.width()
+
+    # --- peinture ----------------------------------------------------------
+    def paintEvent(self, event):  # noqa: N802
+        p = QPainter(self)
+        p.setRenderHint(QPainter.RenderHint.Antialiasing)
+        r = self._track_rect()
+        cy = r.center().y()
+        p.setPen(Qt.PenStyle.NoPen)
+        p.setBrush(QColor("#DDD4C0"))
+        p.drawRoundedRect(r, 3, 3)
+        cx = self._cx()
+        if cx > r.left() + 1.0:
+            p.setBrush(QColor(COLORS["ACCENT"]))
+            p.drawRoundedRect(QRectF(r.left(), r.top(), cx - r.left(), r.height()), 3, 3)
+        halo = QColor(COLORS["ACCENT"])
+        halo.setAlpha(28)
+        p.setBrush(halo)
+        p.drawEllipse(QPointF(cx, cy), 9.5, 9.5)
+        p.setBrush(QColor("#FFFFFF"))
+        p.setPen(QPen(QColor(COLORS["ACCENT"]), 2.0))
+        p.drawEllipse(QPointF(cx, cy), 7.0, 7.0)
+
+    # --- souris / molette --------------------------------------------------
+    def _set_from_x(self, x: float) -> None:
+        r = self._track_rect()
+        t = (x - r.left()) / r.width()
+        t = max(0.0, min(1.0, t))
+        raw = self.minimum() + t * (self.maximum() - self.minimum())
+        self.setValue(int(round(raw)))
+
+    def mousePressEvent(self, event):  # noqa: N802
+        if event.button() == Qt.MouseButton.LeftButton:
+            self._dragging = True
+            self._set_from_x(event.position().x())
+            event.accept()
+            return
+        super().mousePressEvent(event)
+
+    def mouseMoveEvent(self, event):  # noqa: N802
+        if self._dragging:
+            self._set_from_x(event.position().x())
+            event.accept()
+            return
+        super().mouseMoveEvent(event)
+
+    def mouseReleaseEvent(self, event):  # noqa: N802
+        self._dragging = False
+        super().mouseReleaseEvent(event)
+
+    def wheelEvent(self, event):  # noqa: N802
+        d = event.angleDelta().y()
+        if d:
+            step = max(1, (self.maximum() - self.minimum()) // 50)
+            self.setValue(self.value() + (step if d > 0 else -step))
+            event.accept()
+            return
+        super().wheelEvent(event)
+
+
 class SliderRow(QWidget):
     valueChanged = Signal(float)
 
@@ -242,13 +331,13 @@ class SliderRow(QWidget):
         top = QHBoxLayout()
         top.setSpacing(8)
         self.name = make_label(title, size=13, weight=600, color=COLORS["TEXT"])
-        self.value_label = make_label(self.fmt.format(value), size=13, weight=600,
+        self.value_label = make_label(self._fmt(value), size=13, weight=600,
                                       color=COLORS["ACCENT_INK"], mono=True)
         top.addWidget(self.name)
         top.addStretch(1)
         top.addWidget(self.value_label)
         v.addLayout(top)
-        self.slider = QSlider(Qt.Orientation.Horizontal)
+        self.slider = FlatSlider()
         self.slider.setRange(0, 1000)
         self.slider.setSingleStep(1)
         self.slider.setPageStep(25)
@@ -268,10 +357,14 @@ class SliderRow(QWidget):
         v = self.minimum + (self.maximum - self.minimum) * raw / 1000.0
         return round(v / self.step) * self.step if self.step > 0 else v
 
+    def _fmt(self, value: float) -> str:
+        """Formatage d'affichage ; virgule décimale à la française (2,6×)."""
+        return self.fmt.format(value).replace(".", ",")
+
     def set_value(self, value: float) -> None:
         self._updating = True
         self.slider.setValue(self._to_raw(value))
-        self.value_label.setText(self.fmt.format(value))
+        self.value_label.setText(self._fmt(value))
         self._updating = False
 
     def value(self) -> float:
@@ -279,7 +372,7 @@ class SliderRow(QWidget):
 
     def _on_slider(self, raw: int) -> None:
         v = self._from_raw(raw)
-        self.value_label.setText(self.fmt.format(v))
+        self.value_label.setText(self._fmt(v))
         if not self._updating:
             self.valueChanged.emit(v)
 
@@ -441,5 +534,5 @@ class HotkeyRow(QWidget):
 __all__ = [
     "make_font", "make_label", "Card", "StatusChip", "LogoMark", "HeadDial",
     "SliderRow", "ToggleSwitch", "ToggleCell", "CameraPreview", "GradientRoot",
-    "HotkeyRow",
+    "HotkeyRow", "FlatSlider",
 ]

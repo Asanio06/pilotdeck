@@ -37,6 +37,15 @@ def _backend_name(api: int) -> str:
     }.get(api, str(api))
 
 
+def fps_threshold(fps: int) -> float:
+    """Seuil d'acceptation d'un format : 80 % de la cible, au moins 12 ips.
+
+    Exemples : 60 → 48 ; 30 → 24. Un format à 30 ips annoncé qui ne délivre que 10 ips
+    ne doit JAMAIS être accepté (règle « fps ≤ 30 → accepté » supprimée en 0.5.2).
+    """
+    return max(12.0, 0.8 * float(fps))
+
+
 def probe_cameras(max_index: int = 5) -> list[dict]:
     """Liste les caméras ouvrables : index, résolution, fps annoncés."""
     found: list[dict] = []
@@ -89,6 +98,8 @@ class CameraStream(threading.Thread):
         self._actual = {"width": self.width, "height": self.height, "fps": float(self.fps),
                         "backend": ""}
         self._stamps: list[float] = []
+        self._ready = threading.Event()
+        self._notes: list[str] = []
 
     # ------------------------------------------------------------------ API
     def latest(self) -> Optional[Frame]:
@@ -108,6 +119,7 @@ class CameraStream(threading.Thread):
                 "error": self._error,
                 **self._actual,
                 "fps_measured": self._fps_measured(),
+                "notes": list(self._notes),
             }
 
     def _fps_measured(self) -> float:
@@ -117,6 +129,64 @@ class CameraStream(threading.Thread):
             return 0.0
         span = recent[-1] - recent[0]
         return (len(recent) - 1) / span if span > 0 else 0.0
+
+    def wait_ready(self, timeout: float = 8.0) -> bool:
+        """Attend la fin de la première négociation caméra (probe des ips)."""
+        return self._ready.wait(timeout)
+
+    def _write_notes(self) -> None:
+        try:
+            from .config import config_dir
+            path = config_dir() / "camera.log"
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text("\n".join(self._notes) + "\n", encoding="utf-8")
+        except Exception:
+            pass
+
+    def _set_actual(self, w: int, h: int, fps: float, backend: str, measured: float) -> None:
+        with self._lock:
+            self._actual = {"width": w, "height": h, "fps": fps, "backend": backend,
+                            "measured_fps": measured}
+            self._error = ""
+
+    @staticmethod
+    def _measure_fps(cap, target: float = 60.0) -> float:
+        """Ips réels de la caméra ouverte : jette 2 images, chronomètre 1re → Nème image.
+
+        - on n'inclut pas la latence d'ouverture/chauffe (2 grabs jetés) ;
+        - sortie anticipée dès 6 images si le débit dépasse déjà 80 % de la cible ;
+        - fenêtre max 0,9 s / 24 images. Utilise grab() (pas de décodage) pour ne pas
+          mesurer le coût du décodage JPEG.
+        """
+        try:
+            for _ in range(2):
+                if not cap.grab():
+                    return 0.0
+        except Exception:
+            return 0.0
+        t_first = None
+        t_last = None
+        n = 0
+        started = time.monotonic()
+        need = fps_threshold(int(target))
+        while n < 24 and time.monotonic() - started < 0.9:
+            try:
+                if not cap.grab():
+                    break
+            except Exception:
+                break
+            now = time.monotonic()
+            if t_first is None:
+                t_first = now
+            t_last = now
+            n += 1
+            if n >= 6 and t_first is not None and (t_last - t_first) > 0.02:
+                if (n - 1) / (t_last - t_first) >= need:
+                    break
+        if t_first is None or t_last is None:
+            return 0.0
+        span = t_last - t_first
+        return (n - 1) / span if span > 0.02 else 0.0
 
     # --------------------------------------------------------------- interne
     @staticmethod
@@ -138,11 +208,14 @@ class CameraStream(threading.Thread):
     def _open(self) -> Optional[cv2.VideoCapture]:
         """Essaie backends × formats, mesure les ips réels, garde le meilleur.
 
-        Accepte dès que le 1er format atteint ~80 % de la cible (60 -> 48 ips) ; sinon explore
-        (640×480@60, 720p@30…) pour éviter un 720p@30 par défaut qui ajouterait de la latence.
+        Accepte dès que le débit mesuré atteint 80 % de la cible (60 → 48, 30 → 24).
+        Aucun format n'est accepté sans mesure (l'ancienne règle « fps ≤ 30 → accepté »
+        pouvait garder un 720p@30 qui ne donnait que 10 ips). Si rien n'atteint la cible,
+        on rouvre le meilleur mesuré. Les essais sont consignés dans self._notes.
         """
         last_err = ""
         best: Optional[tuple[float, int, tuple[int, int, int]]] = None  # (fps, backend, cfg)
+        self._notes = []
         for backend in _backends():
             for (w, h, fps) in self._configs():
                 cap = cv2.VideoCapture(self.index, backend)
@@ -158,15 +231,7 @@ class CameraStream(threading.Thread):
                                     f"({_backend_name(backend)})")
                         cap.release()
                         continue
-                    t0 = time.monotonic()
-                    n = 0
-                    while n < 18 and time.monotonic() - t0 < 0.5:
-                        ok2, _f = cap.read()
-                        if not ok2:
-                            break
-                        n += 1
-                    elapsed = time.monotonic() - t0
-                    fps_est = n / elapsed if elapsed > 0.05 else 0.0
+                    fps_est = self._measure_fps(cap, target=float(fps))
                 except Exception as exc:  # pragma: no cover - dépend du matériel
                     last_err = str(exc)
                     cap.release()
@@ -174,19 +239,19 @@ class CameraStream(threading.Thread):
                 aw = int(cap.get(cv2.CAP_PROP_FRAME_WIDTH))
                 ah = int(cap.get(cv2.CAP_PROP_FRAME_HEIGHT))
                 af = float(cap.get(cv2.CAP_PROP_FPS) or 0.0)
-                target = fps if fps <= 30 else min(fps * 0.8, 50.0)
-                if fps_est >= target or fps <= 30:
-                    with self._lock:
-                        self._actual = {"width": aw, "height": ah, "fps": af,
-                                        "backend": _backend_name(backend)}
-                        self._error = ""
+                self._notes.append(
+                    f"{_backend_name(backend)} {w}×{h}@{fps} → {aw}×{ah}, "
+                    f"annoncé {af:.0f} ips, mesuré {fps_est:.0f} ips")
+                need = fps_threshold(int(fps))
+                if fps_est >= need:
+                    self._set_actual(aw, ah, af, _backend_name(backend), fps_est)
                     return cap
                 if best is None or fps_est > best[0]:
                     best = (fps_est, backend, (w, h, fps))
                 cap.release()
 
         if best is not None:   # aucun format n'atteint la cible : on rouvre le meilleur
-            _fps_est, backend, (w, h, fps) = best
+            fps_est, backend, (w, h, fps) = best
             cap = cv2.VideoCapture(self.index, backend)
             if cap.isOpened():
                 try:
@@ -195,12 +260,10 @@ class CameraStream(threading.Thread):
                 except Exception:
                     ok = False
                 if ok:
-                    with self._lock:
-                        self._actual = {"width": int(cap.get(cv2.CAP_PROP_FRAME_WIDTH)),
-                                        "height": int(cap.get(cv2.CAP_PROP_FRAME_HEIGHT)),
-                                        "fps": float(cap.get(cv2.CAP_PROP_FPS) or 0.0),
-                                        "backend": _backend_name(backend)}
-                        self._error = ""
+                    self._set_actual(int(cap.get(cv2.CAP_PROP_FRAME_WIDTH)),
+                                     int(cap.get(cv2.CAP_PROP_FRAME_HEIGHT)),
+                                     float(cap.get(cv2.CAP_PROP_FPS) or 0.0),
+                                     _backend_name(backend), fps_est)
                     return cap
             cap.release()
         with self._lock:
@@ -210,15 +273,21 @@ class CameraStream(threading.Thread):
     def run(self) -> None:  # pragma: no cover - matériel
         cap: Optional[cv2.VideoCapture] = None
         failures = 0
+        opened_at = 0.0
+        checked = False
         while not self._stop_evt.is_set():
             if cap is None:
                 cap = self._open()
+                self._write_notes()
+                self._ready.set()
                 if cap is None:
                     self._opened = False
                     self._stop_evt.wait(1.0)
                     continue
                 self._opened = True
                 failures = 0
+                opened_at = time.monotonic()
+                checked = False
             try:
                 ok, frame = cap.read()
             except Exception:
@@ -239,9 +308,23 @@ class CameraStream(threading.Thread):
             self._stamps.append(now)
             if len(self._stamps) > 180:
                 self._stamps = self._stamps[-120:]
+            # watchdog : débit réel très inférieur au négocié → une seule renégociation
+            if not checked and now - opened_at > 5.0:
+                checked = True
+                measured = self._fps_measured()
+                announced = float(self._actual.get("fps") or 0.0)
+                if 0.0 < measured < 20.0 and announced >= 24.0 and measured < 0.6 * announced:
+                    self._notes.append(
+                        f"watchdog : {measured:.0f} ips réels < 60 % de {announced:.0f} annoncé "
+                        "→ renégociation")
+                    self._write_notes()
+                    cap.release()
+                    cap = None
+                    self._opened = False
+                    self._stop_evt.wait(0.3)
         if cap is not None:
             cap.release()
         self._opened = False
 
 
-__all__ = ["Frame", "CameraStream", "probe_cameras", "cv2", "np"]
+__all__ = ["Frame", "CameraStream", "probe_cameras", "fps_threshold", "cv2", "np"]

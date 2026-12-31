@@ -496,7 +496,7 @@ class MainWindow(GradientRoot):
             self._wizard.setGeometry(self.rect())
 
     def _open_diag(self) -> None:
-        DiagnosticsDialog(self).exec()
+        DiagnosticsDialog(self, cam_status=self.engine.camera.status).exec()
 
     def closeEvent(self, event):  # noqa: N802
         self._save_settings()
@@ -733,8 +733,9 @@ class SetupWizard(QWidget):
 
 # -------------------------------------------------------------------- diagnostic
 class DiagnosticsDialog(QDialog):
-    def __init__(self, parent=None):
+    def __init__(self, parent=None, cam_status=None):
         super().__init__(parent)
+        self._cam_status = cam_status
         self.setWindowTitle("Diagnostic PilotDeck")
         self.resize(760, 600)
         v = QVBoxLayout(self)
@@ -769,6 +770,21 @@ class DiagnosticsDialog(QDialog):
             text = buf.getvalue() + f"\nCode retour : {rc}"
         except Exception as exc:  # pragma: no cover
             text = f"Erreur pendant l'auto-test : {exc!r}"
+        if self._cam_status is not None:
+            try:
+                cam = self._cam_status()
+                lines = ["Caméra :",
+                         f"  ouverte : {bool(cam.get('opened'))}",
+                         f"  format : {cam.get('width')}×{cam.get('height')} "
+                         f"({cam.get('backend', '?')})",
+                         f"  annoncé : {float(cam.get('fps') or 0):.0f} ips · "
+                         f"mesuré à l'ouverture : {float(cam.get('measured_fps') or 0):.0f} ips",
+                         f"  mesuré maintenant : {float(cam.get('fps_measured') or 0):.0f} ips"]
+                for n in cam.get("notes", []):
+                    lines.append("  · " + n)
+                text = "\n".join(lines) + "\n\n" + text
+            except Exception:
+                pass
         self.edit.setPlainText(text)
 
     def _copy(self) -> None:
