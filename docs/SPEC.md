@@ -1,4 +1,4 @@
-# Spécification — PilotDeck 0.10.0
+# Spécification — PilotDeck 0.11.0
 
 > Head tracking webcam pour Microsoft Flight Simulator 2020 / 2024.
 > Ce document fixe le périmètre de la version 0.2.0 (« première version utilisable »),
@@ -284,3 +284,18 @@ sans laisser de trace dans le registre à la fermeture.
 | FR-75 | Réveil de l'engine sur évènement d'image (`wait_new`) au lieu d'un polling | revue `_run` / `CameraStream.wait_new` |
 | FR-76 | Horizon d'extrapolation ≤ 50 ms (âge max 75 ms) | constantes `app.py` |
 | FR-77 | Gigue de cadence de sortie mesurée (EMA |Δt − période|) exposée dans le statut et le Diagnostic | revue `_writer_loop` + UI |
+
+---
+
+## 20. Correctif 0.11.0 — fluidité (horloge, filtres, prédiction)
+
+| ID | Exigence | Vérification |
+|---|---|---|
+| FR-78 | Tous les horodatages temps réel (images caméra, dt du filtre, âge du writer, fps mesurés) utilisent `time.perf_counter()` — jamais `time.monotonic()` (quantifié 15,6 ms en Python 3.12/Windows) | revue `camera.py`, `app.py` |
+| FR-79 | Extrapolation bornée : horizon ≤ 1/60 s, âge max 50 ms, désactivée sous 15°/s ; vitesse de sortie lissée (EMA 0,15) et bornée ±500°/s (rotations) / ±1500 mm/s | revue `app.py`, `pipeline.py` ; `tests/test_core.py` |
+| FR-80 | One-Euro : `smoothing_params` dans la plage littérature (fcmin 0,55–3,0 Hz ; β 0,015–0,10), coupure plafonnée par axe (`max_cutoff`), d_cutoff 1 Hz | `tests/test_fluidity.py`, `tests/test_core.py` |
+| FR-81 | Porte d'outliers : rejet d'un saut > max(12°, 400°/s·dt+8°) (pose tenue), 3 rejets consécutifs → resynchronisation, reset sur perte/pause/reprise | `tests/test_fluidity.py` |
+| FR-82 | Windows : `SetProcessInformation(PowerThrottling, EXECUTION_SPEED|IGNORE_TIMER_RESOLUTION)` au démarrage ; writer en MMCSS « Pro Audio » avec repli HIGHEST | revue `win_timer.py`, `app.py` |
+| FR-83 | Zone morte par défaut 0,4°, presets 0,3–0,6°, migration `schema` 1 des anciens réglages (1,5° uniquement) | `tests/test_fluidity.py`, `tests/test_presets.py` |
+| FR-84 | Capture 1280×720@90 tentée en premier choix (acceptée si ≥ 80 % mesuré), repli 60/30 | revue `CameraStream._configs` |
+| FR-85 | UI : `QTimer.PreciseTimer` ; tick ignoré fenêtre cachée/minimisée | revue `ui/main_window.py` |

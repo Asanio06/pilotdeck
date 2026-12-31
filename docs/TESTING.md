@@ -136,3 +136,11 @@
   échéance passée = retour immédiat), helpers no-op hors Windows.
 - Manuel Windows : Diagnostic → « Sortie : 120 Hz, gigue de cadence ±X ms » (attendu < 0,5 ms) ;
   aperçu net et régulier (25 Hz) ; comparer le ressenti en jeu (plus de paquets/saccades).
+
+## 0.11.0
+- `tests/test_fluidity.py` : plafond de coupure 1€, plage de `smoothing_params`, porte
+  d'outliers (tenue puis resynchronisation), mouvement rapide plausible accepté, migration
+  de la zone morte (1,5° → 0,4°, valeurs personnalisées intactes).
+- Manuel Windows : vérifier dans Diagnostic la gigue de cadence (< 0,5 ms) ; comparer
+  `Fluidité` 40 / 60 ; vérifier que la caméra annonce 60 ou 90 ips (jamais 30) ;
+  tester en jeu un pan rapide (plus de saut au retournement).

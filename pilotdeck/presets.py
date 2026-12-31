@@ -8,16 +8,16 @@ from __future__ import annotations
 
 PRESETS: dict[str, dict] = {
     # Avion léger / VFR : équilibré, un peu de douceur au centre
-    "Avion léger": {"sensitivity": 2.6, "smoothing": 40.0, "deadzone_deg": 1.5,
+    "Avion léger": {"sensitivity": 2.6, "smoothing": 40.0, "deadzone_deg": 0.4,
                     "expo": 0.10, "trans_gain": 1.0},
     # Liner : plus lisse, moins ample, zone morte un peu plus large
-    "Liner": {"sensitivity": 2.0, "smoothing": 55.0, "deadzone_deg": 2.0,
+    "Liner": {"sensitivity": 2.0, "smoothing": 55.0, "deadzone_deg": 0.6,
               "expo": 0.25, "trans_gain": 0.8},
     # Hélico / voltige : réactif, peu de lissage, translation généreuse
-    "Hélico": {"sensitivity": 3.0, "smoothing": 28.0, "deadzone_deg": 1.2,
+    "Hélico": {"sensitivity": 3.0, "smoothing": 28.0, "deadzone_deg": 0.3,
                "expo": 0.0, "trans_gain": 1.2},
     # Réactif : pour ceux qui veulent le minimum de filtre
-    "Réactif": {"sensitivity": 2.8, "smoothing": 18.0, "deadzone_deg": 1.2,
+    "Réactif": {"sensitivity": 2.8, "smoothing": 18.0, "deadzone_deg": 0.3,
                 "expo": 0.0, "trans_gain": 1.0},
 }
 

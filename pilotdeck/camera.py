@@ -16,7 +16,7 @@ import numpy as np
 @dataclass
 class Frame:
     image: np.ndarray   # BGR
-    ts: float           # time.monotonic() au moment du read()
+    ts: float           # time.perf_counter() au moment du read()
     seq: int
 
 
@@ -124,7 +124,7 @@ class CameraStream(threading.Thread):
             }
 
     def _fps_measured(self) -> float:
-        now = time.monotonic()
+        now = time.perf_counter()
         recent = [t for t in self._stamps if t >= now - 1.0]
         if len(recent) < 2:
             return 0.0
@@ -179,15 +179,15 @@ class CameraStream(threading.Thread):
         t_first = None
         t_last = None
         n = 0
-        started = time.monotonic()
+        started = time.perf_counter()
         need = fps_threshold(int(target))
-        while n < 24 and time.monotonic() - started < 0.9:
+        while n < 24 and time.perf_counter() - started < 0.9:
             try:
                 if not cap.grab():
                     break
             except Exception:
                 break
-            now = time.monotonic()
+            now = time.perf_counter()
             if t_first is None:
                 t_first = now
             t_last = now
@@ -211,8 +211,10 @@ class CameraStream(threading.Thread):
 
     def _configs(self) -> list[tuple[int, int, int]]:
         out: list[tuple[int, int, int]] = []
-        for cfg in ((self.width, self.height, self.fps), (1280, 720, 60), (640, 480, 60),
-                    (1280, 720, 30), (640, 480, 30)):
+        # 720p@90 en premier choix (la Brio 4K le supporte) : plus de mesures par seconde =
+        # mouvement rapide moins « en escalier ». Repli automatique sur 60/30 si refusé.
+        for cfg in ((1280, 720, 90), (self.width, self.height, self.fps), (1280, 720, 60),
+                    (640, 480, 60), (1280, 720, 30), (640, 480, 30)):
             if cfg not in out:
                 out.append(cfg)
         return out
@@ -303,7 +305,7 @@ class CameraStream(threading.Thread):
                     continue
                 self._opened = True
                 failures = 0
-                opened_at = time.monotonic()
+                opened_at = time.perf_counter()
                 checked = False
             try:
                 ok, frame = cap.read()
@@ -319,7 +321,7 @@ class CameraStream(threading.Thread):
                 else:
                     time.sleep(0.02)
                 continue
-            now = time.monotonic()
+            now = time.perf_counter()
             self._seq += 1
             self._frame = Frame(frame, now, self._seq)
             self._new.set()

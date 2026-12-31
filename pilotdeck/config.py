@@ -33,7 +33,7 @@ class Settings:
 
     # réglages « simples »
     smoothing: float = 40.0          # 0..100 (réactif -> lisse)
-    deadzone_deg: float = 1.5
+    deadzone_deg: float = 0.4        # zone morte radiale soustractive (0,4° ≈ 1° de vue à gain 2,6)
     sensitivity: float = 2.6         # gain yaw (pitch = 0.8x)
 
     # avancés
@@ -73,6 +73,7 @@ class Settings:
     # divers
     wizard_done: bool = False
     neutral: list[float] | None = None
+    schema: int = 1                  # version du format (migrations)
 
     # hook NPClient (mémoire de restauration)
     hook_previous: str | None = None
@@ -100,9 +101,20 @@ class Settings:
         known = {f.name for f in fields(cls)}
         clean = {k: v for k, v in data.items() if k in known}
         try:
-            return cls(**clean)
+            s = cls(**clean)
         except TypeError:
             return cls()
+        if "schema" not in data:
+            s.schema = 0        # fichier antérieur au versionnage : migration à appliquer
+        # migration 1 (fluidité 0.11) : zone morte 1,5° par défaut → 0,4° (le centre collait)
+        if int(getattr(s, "schema", 0) or 0) < 1:
+            try:
+                if abs(float(s.deadzone_deg) - 1.5) < 1e-6:
+                    s.deadzone_deg = 0.4
+            except (TypeError, ValueError):
+                s.deadzone_deg = 0.4
+            s.schema = 1
+        return s
 
 
 __all__ = ["Settings", "config_dir", "config_path"]

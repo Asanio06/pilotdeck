@@ -43,6 +43,9 @@ class Pipeline:
         self._last_has_face = False
         self._vel = Pose()
         self._vel_prev: Pose | None = None
+        self._last_raw: Pose | None = None   # dernière mesure acceptée (porte d'outliers)
+        self._reject_n = 0
+        self._last_rel = Pose()
 
     # ------------------------------------------------------------------ API
     def recenter(self) -> None:
@@ -62,6 +65,8 @@ class Pipeline:
         self.fsm.reset()
         self._vel = Pose()
         self._vel_prev = None
+        self._last_raw = None
+        self._reject_n = 0
 
     def update_settings(self, settings) -> None:
         self.settings = settings
@@ -76,6 +81,8 @@ class Pipeline:
             self._last_has_face = False
             self._vel = Pose()
             self._vel_prev = None
+            self._last_raw = None
+            self._reject_n = 0
             return PipelineOutput(out=Pose(), rel=Pose(), state="paused", has_face=False,
                                   jitter=0.0, vel=Pose())
 
@@ -84,6 +91,28 @@ class Pipeline:
             self._regain_pending = True
 
         if state is TrackingState.TRACKING and sample is not None:
+            # --- porte d'outliers : un saut irréaliste en une trame (glitch de landmark,
+            # reflet de lunettes…) est ignoré et la dernière pose est tenue ; après 3 rejets
+            # consécutifs on accepte quand même (resynchronisation propre).
+            if self._last_raw is not None:
+                jump = max(abs(sample.yaw - self._last_raw.yaw),
+                           abs(sample.pitch - self._last_raw.pitch),
+                           abs(sample.roll - self._last_raw.roll))
+                allowed = max(12.0, 400.0 * dt + 8.0)   # 400°/s + marge (au-dessus du pic physiologique)
+                if jump > allowed:
+                    self._reject_n += 1
+                    if self._reject_n < 3:
+                        self._push_jitter(self._last_rel.yaw)
+                        self._last_has_face = True
+                        self.meter.tick(now)
+                        return PipelineOutput(out=self._last_out, rel=self._last_rel,
+                                              state="tracking", has_face=True,
+                                              jitter=self._jitter(), vel=self._vel)
+                    self._reject_n = 0
+                else:
+                    self._reject_n = 0
+            self._last_raw = sample
+
             filtered = self.smoother(sample, dt)
 
             if self._recenter_pending:
@@ -134,21 +163,23 @@ class Pipeline:
 
             out = mapped.plus(self._blend)
 
-            # vitesse estimée de la sortie (pour l'extrapolation à 120 Hz côté Engine)
+            # vitesse estimée de la sortie (pour l'extrapolation bornée côté Engine) :
+            # EMA lente (α 0,15 ≈ 1,5 Hz à 60 ips) pour ne pas propager le bruit des landmarks
             if self._vel_prev is not None and dt > 0.0:
                 raw_vel = out.shifted(self._vel_prev).scaled(1.0 / dt)
-                self._vel = self._vel.scaled(0.60).plus(raw_vel.scaled(0.40))
+                self._vel = self._vel.scaled(0.85).plus(raw_vel.scaled(0.15))
                 self._vel = Pose(
-                    clamp(self._vel.yaw, -720.0, 720.0),
-                    clamp(self._vel.pitch, -720.0, 720.0),
-                    clamp(self._vel.roll, -720.0, 720.0),
-                    clamp(self._vel.x, -2500.0, 2500.0),
-                    clamp(self._vel.y, -2500.0, 2500.0),
-                    clamp(self._vel.z, -2500.0, 2500.0),
+                    clamp(self._vel.yaw, -500.0, 500.0),
+                    clamp(self._vel.pitch, -500.0, 500.0),
+                    clamp(self._vel.roll, -500.0, 500.0),
+                    clamp(self._vel.x, -1500.0, 1500.0),
+                    clamp(self._vel.y, -1500.0, 1500.0),
+                    clamp(self._vel.z, -1500.0, 1500.0),
                 )
             else:
                 self._vel = Pose()
             self._vel_prev = out
+            self._last_rel = rel
 
             self._last_out = out
             self._push_jitter(rel.yaw)
@@ -161,6 +192,8 @@ class Pipeline:
         self._last_has_face = False
         self._vel = Pose()
         self._vel_prev = None
+        self._last_raw = None      # re-acquisition : pas de porte d'outliers contre l'ancienne pose
+        self._reject_n = 0
         return PipelineOutput(out=self._last_out, rel=Pose(), state=state.value,
                               has_face=False, jitter=self._jitter(), vel=Pose())
 

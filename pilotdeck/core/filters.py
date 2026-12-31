@@ -24,12 +24,19 @@ def _alpha(cutoff_hz: float, dt: float) -> float:
 
 
 class OneEuroFilter:
-    """One-Euro 1D. `filter(value, dt)` — dt en secondes."""
+    """One-Euro 1D. `filter(value, dt)` — dt en secondes.
 
-    def __init__(self, min_cutoff: float = 1.0, beta: float = 0.03, d_cutoff: float = 1.0):
+    `max_cutoff` plafonne la coupure : même à très grande vitesse on garde un filtrage
+    minimal (≈ 11 ms de constante de temps à 14 Hz), ce qui évite de laisser passer
+    tout le bruit des landmarks quand la tête bouge vite.
+    """
+
+    def __init__(self, min_cutoff: float = 1.0, beta: float = 0.03, d_cutoff: float = 1.0,
+                 max_cutoff: float = 14.0):
         self.min_cutoff = float(min_cutoff)
         self.beta = float(beta)
         self.d_cutoff = float(d_cutoff)
+        self.max_cutoff = float(max_cutoff)
         self._x: Optional[float] = None
         self._dx: float = 0.0
         self._y: Optional[float] = None
@@ -50,7 +57,7 @@ class OneEuroFilter:
 
         raw_dx = (value - self._x) / dt
         self._dx = self._dx + _alpha(self.d_cutoff, dt) * (raw_dx - self._dx)
-        cutoff = self.min_cutoff + self.beta * abs(self._dx)
+        cutoff = min(self.max_cutoff, self.min_cutoff + self.beta * abs(self._dx))
         alpha = _alpha(cutoff, dt)
         self._y = alpha * value + (1.0 - alpha) * self._y  # type: ignore[operator]
         self._x = value
@@ -61,12 +68,17 @@ class OneEuroFilter:
 
 
 def smoothing_params(smoothing: float) -> tuple[float, float]:
-    """(min_cutoff, beta) depuis le slider 0..100."""
+    """(min_cutoff, beta) depuis le slider 0..100 — réglage « type 1€ » pour une pose en degrés.
+
+    Référence (1€ filter, Casiez 2012 ; pratiques opentrack/EWMA) : au repos, fcmin ~0,6–1,5 Hz
+    efface le jitter des landmarks ; en mouvement, fc = fcmin + beta·|vitesse| ; beta ≈ 0,03–0,05
+    Hz/(°/s) donne τ ≈ 15–20 ms à 200°/s (réactif sans laisser passer le bruit).
+        Fluidité 0   -> fcmin 3,0 Hz, beta 0,10  (très réactif, un peu plus bruyant)
+        Fluidité 100 -> fcmin 0,55 Hz, beta 0,015 (très lisse, léger retard)
+    """
     s = max(0.0, min(100.0, float(smoothing))) / 100.0
-    # 0 -> 8 Hz / beta 0.40 (très réactif) ; 100 -> 0.45 Hz / beta 0.03 (très lisse)
-    # Rappel : cutoff = min_cutoff + beta * |vitesse| => beta élevé = quasi pas de retard en mouvement.
-    min_cutoff = 8.0 * (0.45 / 8.0) ** s
-    beta = 0.40 * (0.03 / 0.40) ** s
+    min_cutoff = 3.0 * (0.55 / 3.0) ** s
+    beta = 0.10 * (0.015 / 0.10) ** s
     return min_cutoff, beta
 
 
@@ -88,12 +100,12 @@ class PoseSmoother:
         # translations : un peu plus lissées (bruit de profondeur MediaPipe), beta plus faible
         tr_c, tr_b = rot_c * 0.7, rot_b * 0.5
         self._filters = {
-            "yaw": OneEuroFilter(rot_c, rot_b),
-            "pitch": OneEuroFilter(rot_c, rot_b),
-            "roll": OneEuroFilter(rot_c, rot_b),
-            "x": OneEuroFilter(tr_c, tr_b),
-            "y": OneEuroFilter(tr_c, tr_b),
-            "z": OneEuroFilter(max(0.25, tr_c * 0.6), tr_b * 0.4),
+            "yaw": OneEuroFilter(rot_c, rot_b, 1.0, 14.0),
+            "pitch": OneEuroFilter(rot_c, rot_b, 1.0, 14.0),
+            "roll": OneEuroFilter(rot_c, rot_b, 1.0, 10.0),
+            "x": OneEuroFilter(tr_c, tr_b, 1.0, 8.0),
+            "y": OneEuroFilter(tr_c, tr_b, 1.0, 8.0),
+            "z": OneEuroFilter(max(0.25, tr_c * 0.6), tr_b * 0.4, 1.0, 6.0),
         }
 
     def reset(self) -> None:

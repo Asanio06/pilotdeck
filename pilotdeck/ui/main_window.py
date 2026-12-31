@@ -48,6 +48,7 @@ class MainWindow(GradientRoot):
         self._build_ui()
 
         self._timer = QTimer(self)
+        self._timer.setTimerType(Qt.TimerType.PreciseTimer)
         self._timer.setInterval(40)
         self._timer.timeout.connect(self._tick)
         self._timer.start()
@@ -474,6 +475,10 @@ class MainWindow(GradientRoot):
     # -------------------------------------------------------------------- tick
     def _tick(self) -> None:
         self._tick_n += 1
+        # fenêtre cachée ou minimisée (jeu au premier plan) : on ne peint rien — zéro CPU
+        # consommé par l'aperçu, place au thread de tracking
+        if not self.isVisible() or self.isMinimized():
+            return
         snap = self.engine.snapshot()
         yaw, pitch, roll, x, y, z = snap["out"]
 

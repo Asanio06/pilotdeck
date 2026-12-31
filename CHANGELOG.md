@@ -3,6 +3,24 @@
 Le format suit [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) et
 [SemVer](https://semver.org/lang/fr/).
 
+## [0.11.0] — 2026-12-31
+
+### Corrigé (fluidité — analyse approfondie)
+- **Horloge** : `time.monotonic()` (quantifié à 15,6 ms en Python 3.12/Windows) remplacé par
+  `time.perf_counter()` dans camera/app (horodatage images, fps, dt du filtre, âge du writer).
+- **Extrapolation** : horizon 50 → 16,7 ms, âge max 50 ms, seuil de vitesse 15°/s ; vitesse de
+  sortie : EMA 0,15, bornes ±500°/s (rot) / ±1500 mm/s.
+- **One-Euro** : nouveau barème du curseur (0 → 3,0 Hz/0,10 ; 100 → 0,55 Hz/0,015), plafond de
+  coupure par axe (`max_cutoff` : 14/14/10 rot, 8/8/6 trans), d_cutoff 1 Hz.
+- **Porte d'outliers** dans le pipeline (rejet > max(12°, 400°/s·dt+8°), 3 rejets → resync,
+  reset sur perte/pause/resume).
+- **Windows** : `SetProcessInformation(ProcessPowerThrottling: EXECUTION_SPEED|IGNORE_TIMER_RESOLUTION)`,
+  writer en MMCSS « Pro Audio » (`mmcss_begin/end`).
+- **Zone morte** : défaut 1,5° → 0,4°, presets 0,3–0,6°, migration `schema` 1 des réglages.
+- **Caméra** : 1280×720@90 tenté en premier (repli 60/30) ; **UI** : `QTimer.PreciseTimer`, tick
+  ignoré si fenêtre cachée/minimisée.
+- `tests/test_fluidity.py` (5) → 78 tests.
+
 ## [0.10.0] — 2026-12-31
 
 ### Corrigé (fluidité)
@@ -219,3 +237,4 @@ Première version utilisable.
 [0.8.0]: https://github.com/Asanio06/pilotdeck/releases/tag/v0.8.0
 [0.9.0]: https://github.com/Asanio06/pilotdeck/releases/tag/v0.9.0
 [0.10.0]: https://github.com/Asanio06/pilotdeck/releases/tag/v0.10.0
+[0.11.0]: https://github.com/Asanio06/pilotdeck/releases/tag/v0.11.0

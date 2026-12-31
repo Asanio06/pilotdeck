@@ -7,7 +7,7 @@ from pilotdeck.presets import PRESETS, apply_preset
 def test_apply_preset_changes_feel_but_keeps_inversions():
     s = Settings(sensitivity=3.9, smoothing=10.0, invert_yaw=True, roll_gain=0.3)
     assert apply_preset(s, "Liner") is True
-    assert s.sensitivity == 2.0 and s.smoothing == 55.0 and s.deadzone_deg == 2.0
+    assert s.sensitivity == 2.0 and s.smoothing == 55.0 and s.deadzone_deg == 0.6
     assert s.expo == 0.25 and s.trans_gain == 0.8
     # les inversions / gains non listés ne bougent pas
     assert s.invert_yaw is True and s.roll_gain == 0.3

@@ -29,11 +29,15 @@ from .pipeline import Pipeline
 from .pose.landmarker import HeadLandmarker
 from .profiles import snapshot as profile_snapshot, switch_aircraft
 from .simconnect import SimConnectClient, should_auto_pause
-from .win_timer import begin_precision, boost_current_thread, end_precision, wait_until
+from .win_timer import (begin_precision, boost_current_thread, end_precision, mmcss_begin,
+                        mmcss_end, wait_until)
 
 WRITE_HZ = 120.0
-EXTRAPOLATION_HORIZON = 0.050   # secondes : au-delà on ne prédit plus (évite le sur-élan)
-EXTRAPOLATION_MAX_AGE = 0.075   # au-delà, l'échantillon est trop vieux : pas d'extrapolation
+# Prédiction bornée à ~1 période d'image (16,7 ms à 60 ips, 11 ms à 90 ips) : au-delà, l'erreur
+# ½·a·τ² et le sur-élan au retournement dépassent le bénéfice (cf. littérature head tracking).
+EXTRAPOLATION_HORIZON = 1.0 / 60.0
+EXTRAPOLATION_MAX_AGE = 0.050    # au-delà, l'échantillon est trop vieux : pas d'extrapolation
+EXTRAPOLATION_MIN_SPEED = 15.0   # deg/s : sous cette vitesse l'extension amplifie du bruit
 PROC_MAX_WIDTH = 640            # largeur max de l'image envoyée à MediaPipe
 
 
@@ -305,13 +309,14 @@ class Engine:
         « travail puis sleep(reste) » : pas de dérive, pas de trou de 15,6 ms sous Windows.
         """
         boost_current_thread(2)
+        mmcss = mmcss_begin("Pro Audio")   # planificateur multimédia Windows (sinon HIGHEST)
         period = 1.0 / WRITE_HZ
         next_t = time.perf_counter() + period
         prev_w = None
         while not self._writer_stop.is_set():
             with self._slot_lock:
                 pose, vel, ts, paused, camw, camh = self._slot
-            now = time.monotonic()
+            now = time.perf_counter()
             try:
                 if paused:
                     self.writer.write(Pose(), cam=(camw, camh))
@@ -320,7 +325,9 @@ class Engine:
                     if 0.0 < age <= EXTRAPOLATION_MAX_AGE:
                         self._lat_ema = (age * 1000.0 if self._lat_ema <= 0.0
                                          else self._lat_ema * 0.9 + age * 1000.0 * 0.1)
-                        pose = extrapolate(pose, vel, age, EXTRAPOLATION_HORIZON)
+                        speed = max(abs(vel.yaw), abs(vel.pitch), abs(vel.roll))
+                        if speed >= EXTRAPOLATION_MIN_SPEED:
+                            pose = extrapolate(pose, vel, age, EXTRAPOLATION_HORIZON)
                     self.writer.write(pose, cam=(camw, camh))
             except Exception as exc:
                 with self._status_lock:
@@ -336,6 +343,7 @@ class Engine:
             if next_t < t_w - 0.05:       # retard important : resynchronise
                 next_t = t_w + period
             wait_until(next_t, self._writer_stop.wait)
+        mmcss_end(mmcss)
 
     # ------------------------------------------------------------------ boucle
     def _run(self) -> None:  # pragma: no cover - temps réel / matériel
@@ -358,7 +366,7 @@ class Engine:
             if self._pause_req.is_set():
                 self._pause_req.clear()
                 self._manual_paused = not self._manual_paused
-            self._update_auto_pause(time.monotonic())
+            self._update_auto_pause(time.perf_counter())
 
             frame: Optional[Frame] = self.camera.latest()
             if frame is None or frame.seq == last_seq:
@@ -367,7 +375,7 @@ class Engine:
                 continue
             last_seq = frame.seq
 
-            t0 = time.monotonic()
+            t0 = time.perf_counter()
             try:
                 img = frame.image
                 h, w = img.shape[:2]
@@ -393,7 +401,7 @@ class Engine:
                     self._status["error"] = f"detect: {exc}"
                 time.sleep(0.01)
                 continue
-            t1 = time.monotonic()
+            t1 = time.perf_counter()
 
             # L'image a été capturée à frame.ts : la pose y correspond. On horodate le pipeline
             # avec ce temps pour que l'âge utilisé par l'extrapolation couvre l'inférence.
