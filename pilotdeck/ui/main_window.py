@@ -420,6 +420,17 @@ class MainWindow(GradientRoot):
         self._schedule_save()
         QMessageBox.information(self, "PilotDeck", f"{n} profil(s) importé(s).")
 
+    def _apply_preset(self, name: str) -> None:
+        from ..presets import apply_preset
+        if apply_preset(self.settings, name):
+            self._refresh_controls()
+            self._schedule_save()
+            try:
+                from ..log import log
+                log(f"preset appliqué : {name}")
+            except Exception:
+                pass
+
     def _open_advanced(self) -> None:
         if self.adv_dialog is None:
             self.adv_dialog = AdvancedDialog(self)
@@ -877,11 +888,24 @@ class AdvancedDialog(QDialog):
         s = win.settings
         self.setWindowTitle("PilotDeck — réglages avancés")
         self.setModal(False)
-        self.resize(660, 500)
+        self.resize(680, 580)
         v = QVBoxLayout(self)
         v.setContentsMargins(24, 20, 24, 16)
         v.setSpacing(10)
         v.addWidget(make_label("Réglages avancés", size=18, weight=700))
+        from ..presets import PRESETS
+        prow0 = QHBoxLayout()
+        prow0.setSpacing(8)
+        prow0.addWidget(make_label("Preset :", size=12, weight=600, color=COLORS["MUTED"]))
+        for pname in PRESETS:
+            b = QPushButton(pname)
+            b.setObjectName("ghost")
+            b.setCursor(Qt.CursorShape.PointingHandCursor)
+            b.setToolTip("Applique les réglages « feeling » du preset (inversions conservées)")
+            b.clicked.connect(partial(win._apply_preset, pname))
+            prow0.addWidget(b)
+        prow0.addStretch(1)
+        v.addLayout(prow0)
         grid = QGridLayout()
         grid.setHorizontalSpacing(16)
         grid.setVerticalSpacing(10)

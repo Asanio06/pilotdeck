@@ -1,4 +1,4 @@
-# Spécification — PilotDeck 0.6.0
+# Spécification — PilotDeck 0.6.1
 
 > Head tracking webcam pour Microsoft Flight Simulator 2020 / 2024.
 > Ce document fixe le périmètre de la version 0.2.0 (« première version utilisable »),
@@ -223,3 +223,13 @@ sans laisser de trace dans le registre à la fermeture.
 | FR-54 | exe.xml : `enable` ajoute un unique bloc `<Launch.Addon>` PilotDeck (sauvegarde `.bak`, XML validé, encodage conservé), `disable` le retire, `enable` refuse un XML sans `</SimBase.Document>` | `tests/test_msfs_exe.py` |
 | FR-55 | Toggle « Lancer avec MSFS (exe.xml) » : désactivé sans exe.xml (message), resynchronisé sur l'état réel du fichier | script offscreen + revue `_on_autostart` |
 | FR-56 | Latence mesurée (âge capture→écriture, EMA 0,9/0,1) affichée dans les stats | revue `_writer_loop` + UI |
+
+
+---
+
+## 15. Ajouts 0.6.1 — presets et documentation EN
+
+| ID | Exigence | Vérification |
+|---|---|---|
+| FR-57 | Presets « Avion léger », « Liner », « Hélico », « Réactif » : n'appliquent que sensibilité, fluidité, zone morte, expo, gain translation (inversions inchangées) | `tests/test_presets.py` |
+| FR-58 | Documentation utilisateur en anglais (`README.en.md`) | relecture |

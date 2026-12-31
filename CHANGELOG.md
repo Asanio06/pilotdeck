@@ -3,6 +3,14 @@
 Le format suit [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) et
 [SemVer](https://semver.org/lang/fr/).
 
+## [0.6.1] — 2026-12-31
+
+### Ajouté
+- `presets.py` : 4 presets (« Avion léger », « Liner », « Hélico », « Réactif ») appliquant
+  seulement les champs de feeling ; ligne de boutons dans Réglages avancés.
+- `README.en.md` (documentation utilisateur anglaise).
+- Tests presets (application, champs préservés, bornes).
+
 ## [0.6.0] — 2026-12-31
 
 ### Ajouté
@@ -160,3 +168,4 @@ Première version utilisable.
 [0.5.1]: https://github.com/Asanio06/pilotdeck/releases/tag/v0.5.1
 [0.5.2]: https://github.com/Asanio06/pilotdeck/releases/tag/v0.5.2
 [0.6.0]: https://github.com/Asanio06/pilotdeck/releases/tag/v0.6.0
+[0.6.1]: https://github.com/Asanio06/pilotdeck/releases/tag/v0.6.1

@@ -2,7 +2,7 @@
 
 ## Automatisé (à chaque push, CI GitHub Actions)
 
-### Linux (`pytest`, 53 tests)
+### Linux (`pytest`, 56 tests)
 - `tests/test_core.py` : Pose, One-Euro, paramètres de fluidité, FSM de suivi,
   deadzone, limite douce, mapping, pipeline (auto-neutre, échelon, perte de visage,
   pause/reprise sans saut, recentrage, **vitesse estimée**, **extrapolation plafonnée**).
@@ -107,3 +107,7 @@
 - `tests/test_profiles.py` : export/import (enveloppe, carte brute, erreurs).
 - Manuel Windows : cocher « Lancer avec MSFS (exe.xml) » → vérifier le bloc dans exe.xml et
   `exe.xml.pilotdeck.bak`; lancer MSFS → PilotDeck démarre avec lui.
+
+## 0.6.1
+- `tests/test_presets.py` : application d'un preset, préservation des inversions/gains non
+  listés, nom inconnu sans effet, bornes de valeurs.
