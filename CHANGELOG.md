@@ -3,6 +3,19 @@
 Le format suit [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) et
 [SemVer](https://semver.org/lang/fr/).
 
+## [0.10.0] — 2026-12-31
+
+### Corrigé (fluidité)
+- **Windows** : `win_timer.py` — `timeBeginPeriod(1)` au démarrage / `timeEndPeriod` à l'arrêt,
+  échéance absolue 120 Hz (`perf_counter`), attente hybride (`wait_until`, spin 1,2 ms),
+  `boost_current_thread` (writer HIGHEST, engine/caméra ABOVE_NORMAL).
+- **Aperçu** : 25 Hz (chaque tick) au lieu de 12,5 Hz, 720 px au lieu de 480, scaling lissé,
+  aperçus de l'assistant 640/560 px.
+- **Réveil sur nouvelle image** (`CameraStream.wait_new`) au lieu du polling 2 ms.
+- **Extrapolation** : horizon 75 → 50 ms, âge max 100 → 75 ms.
+- **Mesure** : gigue de cadence de sortie (`pace_jitter_ms`) dans le statut et le Diagnostic.
+- `tests/test_timing.py` (4) → 73 tests.
+
 ## [0.9.0] — 2026-12-31
 
 ### Ajouté
@@ -205,3 +218,4 @@ Première version utilisable.
 [0.7.0]: https://github.com/Asanio06/pilotdeck/releases/tag/v0.7.0
 [0.8.0]: https://github.com/Asanio06/pilotdeck/releases/tag/v0.8.0
 [0.9.0]: https://github.com/Asanio06/pilotdeck/releases/tag/v0.9.0
+[0.10.0]: https://github.com/Asanio06/pilotdeck/releases/tag/v0.10.0

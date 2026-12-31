@@ -1,4 +1,4 @@
-# Spécification — PilotDeck 0.9.0
+# Spécification — PilotDeck 0.10.0
 
 > Head tracking webcam pour Microsoft Flight Simulator 2020 / 2024.
 > Ce document fixe le périmètre de la version 0.2.0 (« première version utilisable »),
@@ -269,3 +269,18 @@ sans laisser de trace dans le registre à la fermeture.
 | FR-68 | Réglage `output_mode` : `trackir` (défaut) · `udp` · `both` ; en `udp` : aucun writer FreeTrack, aucun hook registre NPClient | revue `Engine._build_writer`/`start` |
 | FR-69 | `UdpPoseWriter.write` ne lève jamais (récepteur absent) ; `close()` libère le socket | `test_udp_writer_tolerates_missing_receiver` |
 | FR-70 | Combo « Sortie » dans Réglages avancés, pris en compte au prochain démarrage | capture + revue |
+
+
+---
+
+## 19. Correctif 0.10.0 — fluidité (cadence & aperçu)
+
+| ID | Exigence | Vérification |
+|---|---|---|
+| FR-71 | Sous Windows, résolution timer 1 ms active pendant toute la vie de l'Engine (`timeBeginPeriod(1)` / `timeEndPeriod(1)`) | revue `win_timer` + `Engine.start/stop` |
+| FR-72 | Boucle de sortie à échéance absolue (`next_t += période`) avec attente hybride `wait_until` (wait puis micro-attente ≤1,2 ms) ; resynchronisation si retard > 50 ms | revue `_writer_loop` ; `tests/test_timing.py` |
+| FR-73 | Priorités Windows : writer HIGHEST (2), engine et caméra ABOVE_NORMAL (1) | revue `boost_current_thread` |
+| FR-74 | Aperçu : mis à jour à chaque tick (25 Hz), largeur 720 px max, lissage du scaling ; aperçus assistant 640/560 px | revue `_tick` / `CameraPreview` |
+| FR-75 | Réveil de l'engine sur évènement d'image (`wait_new`) au lieu d'un polling | revue `_run` / `CameraStream.wait_new` |
+| FR-76 | Horizon d'extrapolation ≤ 50 ms (âge max 75 ms) | constantes `app.py` |
+| FR-77 | Gigue de cadence de sortie mesurée (EMA |Δt − période|) exposée dans le statut et le Diagnostic | revue `_writer_loop` + UI |

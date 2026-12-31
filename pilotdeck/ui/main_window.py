@@ -569,18 +569,20 @@ class MainWindow(GradientRoot):
         else:
             self.lbl_error.setVisible(False)
 
-        # aperçu caméra (~20 Hz)
-        if self._tick_n % 2 == 0:
-            frame = self.engine.camera.latest()
-            if frame is not None:
-                try:
-                    import cv2
-                    h, w = frame.image.shape[:2]
-                    small = cv2.resize(frame.image, (480, max(1, int(480 * h / w))),
+        # aperçu caméra : chaque tick (25 Hz), 720 px de large (netteté en haute résolution)
+        frame = self.engine.camera.latest()
+        if frame is not None:
+            try:
+                import cv2
+                h, w = frame.image.shape[:2]
+                if w > 720:
+                    small = cv2.resize(frame.image, (720, max(1, int(720 * h / w))),
                                        interpolation=cv2.INTER_AREA)
-                    self.preview.set_frame_bgr(small)
-                except Exception:
-                    pass
+                else:
+                    small = frame.image
+                self.preview.set_frame_bgr(small)
+            except Exception:
+                pass
 
     # ------------------------------------------------------------ wizard / diag
     def show_wizard(self) -> None:
@@ -604,7 +606,8 @@ class MainWindow(GradientRoot):
             self._wizard.setGeometry(self.rect())
 
     def _open_diag(self) -> None:
-        DiagnosticsDialog(self, cam_status=self.engine.camera.status).exec()
+        DiagnosticsDialog(self, cam_status=self.engine.camera.status,
+                          status_fn=self.engine.snapshot).exec()
 
     def closeEvent(self, event):  # noqa: N802
         self._save_settings()
@@ -803,7 +806,7 @@ class SetupWizard(QWidget):
                     import cv2
                     h, w = frame.image.shape[:2]
                     self.cam_preview.set_frame_bgr(cv2.resize(
-                        frame.image, (420, max(1, int(420 * h / w))),
+                        frame.image, (640, max(1, int(640 * h / w))),
                         interpolation=cv2.INTER_AREA))
                 except Exception:
                     pass
@@ -815,7 +818,7 @@ class SetupWizard(QWidget):
         try:
             import cv2
             h, w = frame.image.shape[:2]
-            small = cv2.resize(frame.image, (420, max(1, int(420 * h / w))),
+            small = cv2.resize(frame.image, (560, max(1, int(560 * h / w))),
                                interpolation=cv2.INTER_AREA)
             self.light_preview.set_frame_bgr(small)
             gray = cv2.cvtColor(small, cv2.COLOR_BGR2GRAY)
@@ -841,9 +844,10 @@ class SetupWizard(QWidget):
 
 # -------------------------------------------------------------------- diagnostic
 class DiagnosticsDialog(QDialog):
-    def __init__(self, parent=None, cam_status=None):
+    def __init__(self, parent=None, cam_status=None, status_fn=None):
         super().__init__(parent)
         self._cam_status = cam_status
+        self._status_fn = status_fn
         self.setWindowTitle("Diagnostic PilotDeck")
         self.resize(760, 600)
         v = QVBoxLayout(self)
@@ -891,6 +895,15 @@ class DiagnosticsDialog(QDialog):
                 for n in cam.get("notes", []):
                     lines.append("  · " + n)
                 text = "\n".join(lines) + "\n\n" + text
+            except Exception:
+                pass
+        if self._status_fn is not None:
+            try:
+                st = self._status_fn()
+                text = (f"Sortie : {float(st.get('write_hz', 120)):.0f} Hz, "
+                        f"gigue de cadence ±{float(st.get('pace_jitter_ms', 0.0)):.2f} ms, "
+                        f"latence {float(st.get('latency_ms', 0.0)):.0f} ms, "
+                        f"écriture « {st.get('writer')} »\n\n") + text
             except Exception:
                 pass
         try:

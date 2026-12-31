@@ -2,7 +2,7 @@
 
 ## Automatisé (à chaque push, CI GitHub Actions)
 
-### Linux (`pytest`, 69 tests)
+### Linux (`pytest`, 73 tests)
 - `tests/test_core.py` : Pose, One-Euro, paramètres de fluidité, FSM de suivi,
   deadzone, limite douce, mapping, pipeline (auto-neutre, échelon, perte de visage,
   pause/reprise sans saut, recentrage, **vitesse estimée**, **extrapolation plafonnée**).
@@ -130,3 +130,9 @@
   MultiWriter (broadcast + close).
 - Manuel Windows : Réglages avancés → Sortie = UDP opentrack, redémarrer, configurer MotionDeck
   sur « opentrack(any tracker) » → le suivi doit passer par MotionDeck.
+
+## 0.10.0
+- `tests/test_timing.py` : `wait_until` (échéance respectée, sleeper puis micro-attente,
+  échéance passée = retour immédiat), helpers no-op hors Windows.
+- Manuel Windows : Diagnostic → « Sortie : 120 Hz, gigue de cadence ±X ms » (attendu < 0,5 ms) ;
+  aperçu net et régulier (25 Hz) ; comparer le ressenti en jeu (plus de paquets/saccades).

@@ -29,10 +29,11 @@ from .pipeline import Pipeline
 from .pose.landmarker import HeadLandmarker
 from .profiles import snapshot as profile_snapshot, switch_aircraft
 from .simconnect import SimConnectClient, should_auto_pause
+from .win_timer import begin_precision, boost_current_thread, end_precision, wait_until
 
 WRITE_HZ = 120.0
-EXTRAPOLATION_HORIZON = 0.075   # secondes : au-delà on ne prédit plus (pose figée)
-EXTRAPOLATION_MAX_AGE = 0.10    # au-delà, l'échantillon est trop vieux : pas d'extrapolation
+EXTRAPOLATION_HORIZON = 0.050   # secondes : au-delà on ne prédit plus (évite le sur-élan)
+EXTRAPOLATION_MAX_AGE = 0.075   # au-delà, l'échantillon est trop vieux : pas d'extrapolation
 PROC_MAX_WIDTH = 640            # largeur max de l'image envoyée à MediaPipe
 
 
@@ -101,6 +102,7 @@ class Engine:
         }
         self._fps_stamps: list[float] = []
         self._lat_ema = 0.0
+        self._pace_ema = 0.0
         self._sim_connected_prev = False
         self._sim_state_prev: object = None
 
@@ -128,6 +130,7 @@ class Engine:
 
     def start(self) -> None:
         log(f"PilotDeck {__version__} — démarrage")
+        begin_precision()   # Windows : timer 1 ms (sinon la boucle 120 Hz saute à ~15,6 ms)
         mode = str(getattr(self.settings, "output_mode", "trackir") or "trackir").lower()
         if mode != "udp":
             # en mode UDP seul, MotionDeck (ou un autre outil) écrit le pont NPClient :
@@ -189,6 +192,7 @@ class Engine:
             self.settings.save()
         except Exception:
             pass
+        end_precision()
 
     # --------------------------------------------------------------- commandes
     def request_recenter(self) -> None:
@@ -295,30 +299,47 @@ class Engine:
 
     # ------------------------------------------------------------- sortie 120 Hz
     def _writer_loop(self) -> None:  # pragma: no cover - temps réel
+        """Cadence absolue 120 Hz : échéance += période, attente hybride (wait + micro-spin).
+
+        L'horodatage se fait avec perf_counter (monotone haute résolution) et non plus
+        « travail puis sleep(reste) » : pas de dérive, pas de trou de 15,6 ms sous Windows.
+        """
+        boost_current_thread(2)
         period = 1.0 / WRITE_HZ
+        next_t = time.perf_counter() + period
+        prev_w = None
         while not self._writer_stop.is_set():
-            t0 = time.monotonic()
             with self._slot_lock:
-                pose, vel, ts, paused, cw, ch = self._slot
+                pose, vel, ts, paused, camw, camh = self._slot
+            now = time.monotonic()
             try:
                 if paused:
-                    self.writer.write(Pose(), cam=(cw, ch))
+                    self.writer.write(Pose(), cam=(camw, camh))
                 else:
-                    age = t0 - ts
+                    age = now - ts
                     if 0.0 < age <= EXTRAPOLATION_MAX_AGE:
                         self._lat_ema = (age * 1000.0 if self._lat_ema <= 0.0
                                          else self._lat_ema * 0.9 + age * 1000.0 * 0.1)
                         pose = extrapolate(pose, vel, age, EXTRAPOLATION_HORIZON)
-                    self.writer.write(pose, cam=(cw, ch))
+                    self.writer.write(pose, cam=(camw, camh))
             except Exception as exc:
                 with self._status_lock:
                     self._status["error"] = f"write: {exc}"
-            rest = period - (time.monotonic() - t0)
-            if rest > 0.0:
-                self._writer_stop.wait(rest)
+            t_w = time.perf_counter()
+            if prev_w is not None and not self._writer_stop.is_set():
+                dev = abs((t_w - prev_w) - period) * 1000.0
+                if dev < 25.0:   # ignore les trous de resynchronisation / pause système
+                    self._pace_ema = (dev if self._pace_ema <= 0.0
+                                      else self._pace_ema * 0.95 + dev * 0.05)
+            prev_w = t_w
+            next_t += period
+            if next_t < t_w - 0.05:       # retard important : resynchronise
+                next_t = t_w + period
+            wait_until(next_t, self._writer_stop.wait)
 
     # ------------------------------------------------------------------ boucle
     def _run(self) -> None:  # pragma: no cover - temps réel / matériel
+        boost_current_thread(1)
         try:
             self.landmarker = HeadLandmarker(self.model_path)
         except Exception as exc:
@@ -341,7 +362,8 @@ class Engine:
 
             frame: Optional[Frame] = self.camera.latest()
             if frame is None or frame.seq == last_seq:
-                time.sleep(0.002)
+                # réveil immédiat à la prochaine image (plus de polling à 2 ms)
+                self.camera.wait_new(0.05)
                 continue
             last_seq = frame.seq
 
@@ -403,6 +425,7 @@ class Engine:
                     "bridge_ok": self.hook.is_ours(),
                     "box": getattr(self.landmarker, "last_box", None),
                     "latency_ms": float(self._lat_ema),
+                    "pace_jitter_ms": float(self._pace_ema),
                     "writer": getattr(self.writer, "name", "null"),
                 })
 

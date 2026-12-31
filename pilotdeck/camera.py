@@ -100,6 +100,7 @@ class CameraStream(threading.Thread):
         self._stamps: list[float] = []
         self._ready = threading.Event()
         self._notes: list[str] = []
+        self._new = threading.Event()
 
     # ------------------------------------------------------------------ API
     def latest(self) -> Optional[Frame]:
@@ -133,6 +134,11 @@ class CameraStream(threading.Thread):
     def wait_ready(self, timeout: float = 8.0) -> bool:
         """Attend la fin de la première négociation caméra (probe des ips)."""
         return self._ready.wait(timeout)
+
+    def wait_new(self, timeout: float = 0.05) -> None:
+        """Attend (au plus timeout) qu'une nouvelle image soit publiée — remplace le polling."""
+        self._new.wait(timeout)
+        self._new.clear()
 
     def _write_notes(self) -> None:
         try:
@@ -277,6 +283,11 @@ class CameraStream(threading.Thread):
         return None
 
     def run(self) -> None:  # pragma: no cover - matériel
+        try:
+            from .win_timer import boost_current_thread
+            boost_current_thread(1)
+        except Exception:
+            pass
         cap: Optional[cv2.VideoCapture] = None
         failures = 0
         opened_at = 0.0
@@ -311,6 +322,7 @@ class CameraStream(threading.Thread):
             now = time.monotonic()
             self._seq += 1
             self._frame = Frame(frame, now, self._seq)
+            self._new.set()
             self._stamps.append(now)
             if len(self._stamps) > 180:
                 self._stamps = self._stamps[-120:]
