@@ -18,7 +18,7 @@ def test_default_is_disabled():
     assert not h.locked
 
 
-def test_rest_noise_is_damped_not_frozen():
+def test_rest_noise_is_damped_then_frozen():
     h = StillHold(ON)
     rng = random.Random(1)
     outs = []
@@ -26,13 +26,41 @@ def test_rest_noise_is_damped_not_frozen():
         p = Pose(yaw=10.0 + rng.uniform(-0.02, 0.02),
                  pitch=rng.uniform(-0.02, 0.02), roll=rng.uniform(-0.02, 0.02))
         outs.append(h.apply(p, DT))
-    assert h.locked
+    assert h.locked and h.frozen
     tail = [o.yaw for o in outs[-90:]]
-    assert max(tail) - min(tail) < 0.012            # bruit ÷ ~4 par rapport à l'entrée (±0,02)
-    # doux : la sortie n'est pas figée strictement (elle converge vers l'entrée)
-    assert any(abs(b - a) > 1e-9 for a, b in zip(tail, tail[1:]))
-    # les translations ne sont jamais amorties
-    assert outs[-1].x == 0.0
+    assert max(tail) - min(tail) <= 0.012           # amorti puis figé
+    # après le gel, la sortie est strictement constante (précision de clic)
+    assert all(o == outs[-1] for o in outs[-30:])
+
+
+def test_freeze_after_fixation_and_break_on_move():
+    h = StillHold(ON)
+    rng = random.Random(7)
+    frozen_at = None
+    outs = []
+    for i in range(240):
+        o = h.apply(Pose(yaw=15.0 + rng.uniform(-0.05, 0.05)), DT)
+        outs.append(o)
+        if h.frozen and frozen_at is None:
+            frozen_at = i
+    assert frozen_at is not None and frozen_at < 90    # gel atteint en < 1,5 s
+    assert all(outs[i] == outs[-1] for i in range(frozen_at + 1, len(outs)))
+    ref = outs[-1].yaw
+    # petit écart sous le seuil de rupture (1,0°) : reste gelé
+    o = h.apply(Pose(yaw=ref + 0.5), DT)
+    assert h.frozen and o.yaw == ref
+    # mouvement volontaire au-delà : dégel
+    o = h.apply(Pose(yaw=ref + 1.5), DT)
+    assert not h.frozen and not h.locked
+    # pas de saut : la sortie rejoint la pose en douceur (offset)
+    assert 0.0 < (o.yaw - ref) < 1.5
+
+
+def test_no_freeze_during_continuous_motion():
+    h = StillHold(ON)
+    for i in range(1, 120):
+        h.apply(Pose(yaw=40.0 * i * DT), DT)
+        assert not h.frozen
 
 
 def test_fast_motion_follows_without_latency():
@@ -112,3 +140,21 @@ def test_hysteresis_no_flapping_with_moderate_noise():
     assert all(flags)                         # aucune sortie de veille grâce à l'hystérésis
     tail = outs[-180:]
     assert max(tail) - min(tail) < 0.10       # amorti vs 0,24° crête-à-crête en entrée
+
+
+def test_freeze_within_half_second_after_stop():
+    h = StillHold(ON)
+    rng = random.Random(11)
+    yaw = 0.0
+    for _ in range(60):                      # mouvement franc à 200 °/s
+        yaw += 200.0 * DT
+        h.apply(Pose(yaw=yaw), DT)
+    frozen_at = None
+    outs = []
+    for i in range(60):                      # arrêt sur la cible + bruit ±0,05°
+        o = h.apply(Pose(yaw=yaw + rng.uniform(-0.05, 0.05)), DT)
+        outs.append(o)
+        if h.frozen and frozen_at is None:
+            frozen_at = i
+    assert frozen_at is not None and frozen_at * DT <= 0.6
+    assert all(outs[i] == outs[-1] for i in range(frozen_at + 1, len(outs)))

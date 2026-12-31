@@ -1,4 +1,4 @@
-# Spécification — PilotDeck 0.26.0
+# Spécification — PilotDeck 0.27.0
 
 > Head tracking webcam pour Microsoft Flight Simulator 2020 / 2024.
 > Ce document fixe le périmètre de la version 0.2.0 (« première version utilisable »),
@@ -483,3 +483,14 @@ sans effet (15,4 ms) → ROI crop abandonné, piste GPU retenue.
 |---|---|---|
 | FR-145 | `_writer_loop` avec flux vivant (slot ~60 Hz, 120 Hz cible) : 80–160 écritures/s, période médiane 6–11 ms, aucun trou > 100 ms, âges mesurés > 50, pose suivant le flux, pause → pose neutre | `test_writer_loop_paces_120hz_with_live_feed` |
 | FR-146 | `_run` avec caméra + landmarker factices : `state == tracking`, `has_face`, `fps_proc > 10`, `inference_ms > 0`, `_st_infer.count ≥ 5`, slot horodaté, pose bornée | `test_run_loop_end_to_end_with_fake_camera` |
+
+---
+
+## 38. Ajouts 0.27.0 — gel de précision (viser/cliquer un bouton)
+
+| ID | Exigence | Vérification |
+|---|---|---|
+| FR-147 | Dans la veille douce : pose d'entrée dans une boule de **0,6° tête** pendant **0,30 s** → sortie **gelée exactement** (constante) | `test_freeze_after_fixation_and_break_on_move` ; `test_rest_noise_is_damped_then_frozen` |
+| FR-148 | Dégel : écart > **1,0° tête** ou vitesse > 18 °/s ; reprise par offset doux τ 0,06 s (pas de saut) | `test_freeze_after_fixation_and_break_on_move` |
+| FR-149 | Aucun gel pendant un mouvement continu : geste rapide → jamais gelé ; panoramique lent 3 °/s jamais gelé en 400 trames | `test_no_freeze_during_continuous_motion` ; simulation |
+| FR-150 | Arrêt → gel en ≤ 0,6 s après 200 °/s (mesuré 0,40–0,52 s pour 30–400 °/s) ; tooltip mis à jour | `test_freeze_within_half_second_after_stop` |

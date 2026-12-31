@@ -1,30 +1,34 @@
-# PilotDeck v0.26.0 — boucles temps réel vérifiées de bout en bout (sans matériel)
+# PilotDeck v0.27.0 — gel de précision : viser un bouton (tablette Fenix) devient possible
 
-## Ce qui manquait à la couverture
-Les boucles réellement critiques pour la fluidité — `Engine._writer_loop` (sortie 120 Hz) et
-`Engine._run` (caméra → inférence → pipeline → slot) — n'étaient exercées par **aucun test**
-(elles ne tournaient qu'avec le matériel). Cette version ajoute `tests/test_engine_loop.py`,
-deux tests d'intégration qui les font tourner pour de vrai (1 s chacune) avec des acteurs
-factices.
+## Le retour terrain
+« C'est un peu mieux mais pas totalement lisse. Une fois que je fixe la tablette du Fenix A320,
+le mouvement ne s'arrête jamais — pareil partout dans l'avion, difficile de cliquer sur un
+bouton. Il faut vraiment attendre un peu pour considérer que je fixe l'endroit. »
 
-## Test 1 — `_writer_loop` cadencé à 120 Hz avec un flux vivant
-Caméra/slot factices alimentés à ~60 Hz (lacet 60 °/s, timestamps réels), writer de capture :
-- **240 écritures en 2,0 s = 120,0 Hz** (mesure locale) ; période médiane **8,33 ms**,
-  p95 **8,37 ms**, max **16,69 ms** (un unique double-tick en 2 s) ;
-- écart de cadence instrumenté `_st_pace` : **p50 0,01 ms · p95 0,05 ms · p99 0,13 ms** ;
-- l'âge slot→écriture est mesuré à chaque tick (`_st_write_age.count` > 50) ;
-- la pose écrite suit le flux (lacet croissant) ;
-- slot `paused=True` → la boucle écrit des poses **neutres** (0).
+Cause : la veille douce (0.24) amortissait le bruit mais **suivait encore la pose en continu**
+(τ 0,30 s) — la vue ne s'arrêtait jamais tout à fait, donc impossible de viser un bouton.
 
-## Test 2 — `_run` chaîne complète caméra → inférence → pipeline → slot
-Caméra factice (image 640×360 à ~60 Hz), landmarker factice (`detect` → pose yaw 5°, pitch 1°,
-1 ms), 0,8 s de fonctionnement :
-- statut publié : `state == "tracking"`, `has_face == True`, `fps_proc > 10`, `inference_ms > 0` ;
-- `_st_infer.count ≥ 5` (images réellement traitées) ; slot horodaté rempli ;
-- pose finale bornée (|yaw| < 90°, |pitch| < 60°).
+## Correctif — gel de précision (dans « Lissage renforcé au repos (doux) »)
+- **Boule de stabilité** : si la pose d'entrée reste dans **0,6° (tête)** autour d'une référence
+  pendant **0,30 s**, la **sortie est gelée exactement** — plus aucun mouvement (ni bruit, ni
+  dérive) : on vise et on clique.
+- **Dégel** dès que la tête sort de **1,0°** de la référence (mouvement volontaire même lent) ou
+  dépasse 18 °/s ; le petit retard est rendu par l'offset doux (τ 0,06 s), aucun saut.
+- **Panoramique lent** (> 2 °/s) : la pose sort de la boule avant 0,30 s → **jamais de gel**
+  pendant un mouvement continu.
+- Mesuré (simulation pipeline, bruit σ 0,2°) : arrêt → gel en **0,40–0,52 s** selon la vitesse
+  précédente (30 à 400 °/s) ; panoramique 3 °/s jamais gelé ; au repos, sortie **strictement
+  constante** après le gel (p2p 0,000°, avant : dérive permanente de la veille douce).
+- Latence typique arrêt → gel : ~0,35–0,5 s (« attendre un peu » borné et prévisible).
 
-Aucun défaut trouvé dans les boucles : les vérifications passent tel quel (rien d'autre modifié).
+## Important
+- L'option est **OFF par défaut** (défaut = fluidité 0.17) : pour en profiter, cocher
+  **Réglages avancés → « Lissage renforcé au repos (doux) »**.
+- Le reste ne change pas : hystérésis 8/18 °/s, veille douce τ 0,30 s avant le gel, sortie
+  par offset, translations jamais amorties.
 
 ## Tests
-- `tests/test_engine_loop.py` (+2) → **128 tests** ; `ruff` F821/F811/E9 propre ;
-  auto-test 15/15 source, 19/19 gelé.
+- `tests/test_hold.py` : 3 nouveaux tests (gel après fixation en < 1,5 s + sortie constante,
+  dégel à 1,5° avec reprise douce, pas de gel en mouvement continu, gel ≤ 0,6 s après un arrêt
+  depuis 200 °/s) ; les 7 existants adaptés → **131 tests**.
+- Auto-test 15/15 source, 19/19 gelé.

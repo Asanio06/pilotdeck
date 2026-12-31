@@ -3,6 +3,17 @@
 Le format suit [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) et
 [SemVer](https://semver.org/lang/fr/).
 
+## [0.27.0] — 2026-12-31
+
+### Ajouté — gel de précision dans la veille douce (viser/cliquer un bouton)
+- « Le mouvement ne s'arrête jamais sur la tablette Fenix / impossible de cliquer un bouton » :
+  la veille douce amortissait mais suivait encore la pose en continu.
+- Boule de stabilité : pose d'entrée dans **0,6° tête** pendant **0,30 s** → **sortie gelée
+  exactement** (p2p 0,000°) ; dégel à **1,0°** d'écart ou > 18 °/s, offset doux τ 0,06 s ;
+  panoramique > 2 °/s jamais gelé.
+- Mesures : arrêt → gel en **0,40–0,52 s** (vitesses 30–400 °/s) ; gel ≤ 0,6 s après 200 °/s.
+- `tests/test_hold.py` : 3 nouveaux + 7 adaptés → **131 tests**. Option toujours OFF par défaut.
+
 ## [0.26.0] — 2026-12-31
 
 ### Ajouté (vérification des boucles temps réel)
@@ -442,3 +453,4 @@ Première version utilisable.
 [0.25.0]: https://github.com/Asanio06/pilotdeck/releases/tag/v0.25.0
 [0.25.1]: https://github.com/Asanio06/pilotdeck/releases/tag/v0.25.1
 [0.26.0]: https://github.com/Asanio06/pilotdeck/releases/tag/v0.26.0
+[0.27.0]: https://github.com/Asanio06/pilotdeck/releases/tag/v0.27.0

@@ -2,7 +2,7 @@
 
 ## Automatisé (à chaque push, CI GitHub Actions)
 
-### Linux (`pytest`, 128 tests)
+### Linux (`pytest`, 131 tests)
 - `tests/test_core.py` : Pose, One-Euro, paramètres de fluidité, FSM de suivi,
   deadzone, limite douce, mapping, pipeline (auto-neutre, échelon, perte de visage,
   pause/reprise sans saut, recentrage, **vitesse estimée**, **extrapolation plafonnée**).
@@ -264,3 +264,11 @@
   en 2 s, période médiane 8,33 ms, p95 8,37, max 16,69, `_st_pace` p50 0,01 / p95 0,05 /
   p99 0,13 ms, pause → neutre) ; `_run` complet avec caméra/landmarker factices (tracking,
   has_face, fps_proc, inference_ms, _st_infer.count, slot horodaté). → 128 tests.
+
+## 0.27.0
+- `tests/test_hold.py` : gel après fixation (`frozen` en < 1,5 s, sortie strictement constante),
+  dégel à 1,5° avec reprise douce, pas de gel en mouvement continu, gel ≤ 0,6 s après un arrêt
+  depuis 200 °/s, bruit amorti puis figé → **131 tests**.
+- Simulation : arrêt → gel 0,40–0,52 s (30–400 °/s) ; panoramique 3 °/s jamais gelé.
+- Manuel Windows : activer « Lissage renforcé au repos (doux) », regarder la tablette Fenix,
+  ne plus bouger ~0,5 s → la vue s'arrête net et on clique le bouton ; rebouger → ça repart.

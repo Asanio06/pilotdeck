@@ -1040,10 +1040,10 @@ class AdvancedDialog(QDialog):
         self.tgl_hold = ToggleCell("Lissage renforcé au repos (doux)",
                                    bool(getattr(s, "still_hold", False)))
         self.tgl_hold.setToolTip(
-            "Option (désactivée par défaut, comportement d'origine) : quand la tête s'arrête, "
-            "la sortie suit avec un lissage très doux (τ 0,30 s) au lieu du seul One-Euro — le "
-            "tremblement résiduel devient invisible, sans gel ni à-coup ; le mouvement reste "
-            "immédiat dès qu'on repart (petit retard de veille rattrapé en douceur, τ 0,06 s).")
+            "Option (désactivée par défaut, comportement d'origine) : au repos, la sortie suit "
+            "la pose avec un lissage très doux (τ 0,30 s), puis se **gèle exactement** après "
+            "~0,3 s de fixation (viser/cliquer un bouton sans tremblement). Le mouvement "
+            "repart immédiatement, le petit retard rattrapé en douceur (τ 0,06 s).")
         self.tgl_hold.toggled.connect(win._on_still_hold)
         v.addWidget(self.tgl_hold)
         self.tgl_autopause = ToggleCell("Pause auto hors cockpit",
