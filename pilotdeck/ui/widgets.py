@@ -489,6 +489,132 @@ class CameraPreview(QWidget):
         p.drawRoundedRect(r, 14, 14)
 
 
+class CurveCanvas(QWidget):
+    """Éditeur de courbe de réponse : 3 points réglables en y (x = 0,25 / 0,5 / 0,75)."""
+
+    changed = Signal(list)
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self.setMinimumSize(320, 300)
+        self.setCursor(Qt.CursorShape.CrossCursor)
+        self._pts = [0.25, 0.5, 0.75]
+        self._drag = -1
+
+    # --- API
+    def set_points(self, pts) -> None:
+        vals: list[float] = []
+        try:
+            vals = [max(0.0, min(1.0, float(v))) for v in (pts or [])][:3]
+        except (TypeError, ValueError):
+            vals = []
+        self._pts = vals if len(vals) == 3 else [0.25, 0.5, 0.75]
+        self.update()
+
+    def points(self) -> list:
+        return list(self._pts)
+
+    # --- géométrie
+    def _plot_rect(self) -> QRectF:
+        pad = 24.0
+        return QRectF(pad, pad, max(1.0, self.width() - 2 * pad),
+                      max(1.0, self.height() - 2 * pad))
+
+    def _to_px(self, x: float, y: float) -> QPointF:
+        r = self._plot_rect()
+        return QPointF(r.left() + x * r.width(), r.bottom() - y * r.height())
+
+    def _y_from_px(self, pos) -> float:
+        r = self._plot_rect()
+        return max(0.0, min(1.0, (r.bottom() - pos.y()) / max(1.0, r.height())))
+
+    def _nearest(self, pos) -> int:
+        best = 26.0
+        idx = -1
+        for i, x in enumerate((0.25, 0.5, 0.75)):
+            p = self._to_px(x, self._pts[i])
+            d = math.hypot(p.x() - pos.x(), p.y() - pos.y())
+            if d <= best:
+                best, idx = d, i
+        return idx
+
+    # --- peinture
+    def paintEvent(self, event):  # noqa: N802
+        p = QPainter(self)
+        p.setRenderHint(QPainter.RenderHint.Antialiasing)
+        r = self._plot_rect()
+        frame = r.adjusted(-6, -6, 6, 6)
+        p.setPen(QPen(QColor(COLORS["BORDER"]), 1.0))
+        p.setBrush(QColor("#FFFFFF"))
+        p.drawRoundedRect(frame, 12, 12)
+        # grille
+        p.setPen(QPen(QColor("#EBE4D5"), 1.0))
+        for t in (0.25, 0.5, 0.75):
+            p.drawLine(self._to_px(t, 0), self._to_px(t, 1))
+            p.drawLine(self._to_px(0, t), self._to_px(1, t))
+        # cadre + diagonale de référence
+        p.setPen(QPen(QColor(COLORS["BORDER"]), 1.0))
+        p.drawLine(self._to_px(0, 0), self._to_px(1, 0))
+        p.drawLine(self._to_px(0, 0), self._to_px(0, 1))
+        p.setPen(QPen(QColor(COLORS["FAINT"]), 1.2, Qt.PenStyle.DashLine))
+        p.drawLine(self._to_px(0, 0), self._to_px(1, 1))
+        # courbe
+        pts = [(0.0, 0.0), (0.25, self._pts[0]), (0.5, self._pts[1]),
+               (0.75, self._pts[2]), (1.0, 1.0)]
+        path = QPainterPath(self._to_px(*pts[0]))
+        for x, y in pts[1:]:
+            path.lineTo(self._to_px(x, y))
+        p.setBrush(Qt.BrushStyle.NoBrush)
+        p.setPen(QPen(QColor(COLORS["ACCENT"]), 2.6))
+        p.drawPath(path)
+        # points de contrôle
+        for i, x in enumerate((0.25, 0.5, 0.75)):
+            c = self._to_px(x, self._pts[i])
+            p.setBrush(QColor("#FFFFFF"))
+            p.setPen(QPen(QColor(COLORS["ACCENT"]), 2.0))
+            p.drawEllipse(c, 7.0, 7.0)
+            if i == self._drag:
+                p.setBrush(QColor(COLORS["ACCENT"]))
+                p.drawEllipse(c, 3.4, 3.4)
+        # repères
+        p.setPen(QColor(COLORS["FAINT"]))
+        p.setFont(make_font(9, 600))
+        for t, lab in ((0, "0"), (0.25, "25"), (0.5, "50"), (0.75, "75"), (1, "100 %")):
+            pt = self._to_px(t, 0)
+            p.drawText(QRectF(pt.x() - 22, r.bottom() + 6, 44, 14),
+                       Qt.AlignmentFlag.AlignCenter, lab)
+            pt = self._to_px(0, t)
+            p.drawText(QRectF(0, pt.y() - 7, 20, 14), Qt.AlignmentFlag.AlignRight |
+                       Qt.AlignmentFlag.AlignVCenter, str(int(t * 100)))
+
+    # --- souris
+    def mousePressEvent(self, event):  # noqa: N802
+        if event.button() == Qt.MouseButton.LeftButton:
+            self._drag = self._nearest(event.position())
+            if self._drag >= 0:
+                self.update()
+                event.accept()
+                return
+        super().mousePressEvent(event)
+
+    def mouseMoveEvent(self, event):  # noqa: N802
+        if self._drag >= 0:
+            self._pts[self._drag] = round(self._y_from_px(event.position()), 3)
+            self.changed.emit(list(self._pts))
+            self.update()
+            event.accept()
+            return
+        super().mouseMoveEvent(event)
+
+    def mouseReleaseEvent(self, event):  # noqa: N802
+        if self._drag >= 0:
+            self._drag = -1
+            self.update()
+            event.accept()
+            return
+        super().mouseReleaseEvent(event)
+
+
 class GradientRoot(QWidget):
     """Fond de fenêtre : dégradé vertical + halo cyan."""
 
@@ -534,5 +660,5 @@ class HotkeyRow(QWidget):
 __all__ = [
     "make_font", "make_label", "Card", "StatusChip", "LogoMark", "HeadDial",
     "SliderRow", "ToggleSwitch", "ToggleCell", "CameraPreview", "GradientRoot",
-    "HotkeyRow", "FlatSlider",
+    "HotkeyRow", "FlatSlider", "CurveCanvas",
 ]

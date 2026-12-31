@@ -27,6 +27,7 @@ d'opentrack (licence ISC). Tout le traitement d'image reste sur votre PC.
   (titre SimConnect) et rappelés au changement d'avion.
 - **Boutons manette** : Recentrer/Pause liables à un bouton joystick (winmm, sans pilote).
 - **Expo** : courbe plus douce autour du centre, en complément de la sensibilité.
+- **Courbes par axe** : éditeur graphique 3 points par axe (Yaw/Pitch/Roll/X/Y/Z), mémorisé par avion.
 - **Auto-pause hors cockpit (optionnel, SimConnect)** : le suivi se suspend dans les menus /
   carte du monde / vues externes et reprend dans le cockpit — chip « Sim » dans l'en-tête.
 - **Garde-fous** : instance unique (pas de double écriture TrackIR), journal d'erreurs

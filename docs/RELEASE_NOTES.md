@@ -1,21 +1,26 @@
-# PilotDeck v0.7.0 — suivi du regard (yeux) optionnel
+# PilotDeck v0.8.0 — courbes de réponse par axe (éditeur graphique)
 
 ## Télécharger
-- **`PilotDeck-v0.7.0-windows-x64.zip`** — exécutable Windows (dézipper, `PilotDeck.exe`).
-- `PilotDeck-v0.7.0-windows-x64-portable.zip` — plan B Python embarqué.
+- **`PilotDeck-v0.8.0-windows-x64.zip`** — exécutable Windows (dézipper, `PilotDeck.exe`).
+- `PilotDeck-v0.8.0-windows-x64-portable.zip` — plan B Python embarqué.
 - `SHA256SUMS.txt`, `selftest.json`.
 
-## Nouveauté : suivi du regard (yeux)
-- Toggle **« Suivi du regard (yeux) »** dans Réglages avancés (désactivé par défaut).
-- Les 478 landmarks MediaPipe incluent les **iris** : on mesure la position de chaque iris entre
-  les coins de l'œil (horizontal) et entre les paupières (vertical) → `(gx, gy) ∈ [-1,1]`.
-- Quand c'est activé, le regard ajoute jusqu'à **12° de lacet** et **~7° de tangage** au
-  débattement (gain fixe) : tu peux viser les instruments sans tourner la tête.
-- Le neutre automatique (recalage F9 / reprise) absorbe la position de repos des yeux : seul
-  le mouvement relatif compte. Préréglage mémorisé par avion (champ de profil `eye_gain`).
-- Sans iris fiables (lunettes très réflexives, contre-jour) : `last_gaze = None` → aucun effet.
+## Nouveauté : courbes par axe
+- Réglages avancés → **« Courbes par axe… »** : une fenêtre avec un **éditeur graphique**
+  3 points pour chaque axe (Yaw, Pitch, Roll, X, Y, Z).
+- Principe : l'axe horizontal est le débattement de la tête (0–100 % de la limite), le
+  vertical est la sortie envoyée au sim. Extrémités fixes (0→0, 100→100), 3 points
+  intérieurs réglables à 25 / 50 / 75 % (glisser à la souris).
+- Exemple : courbe « S douce » [8, 50, 92] % → peu de mouvement près du centre, accélération
+  vers les bords (confort au centre, garde la course complète). Courbe « raide au centre »
+  [45, 50, 55] → réaction immédiate aux petits mouvements.
+- La courbe s'applique **après** la zone morte et l'expo, **avant** le gain et la limite douce.
+- « Réinitialiser cet axe » remet la diagonale linéaire ; une courbe linéaire n'est pas
+  stockée (réglage propre).
+- Les courbes sont **mémorisées par avion** (champ de profil `curves`), exportées/importées
+  avec les profils, et remises à zéro par « Réinitialiser les réglages ».
 
 ## Tests
-- `tests/test_gaze.py` (signes, neutralité, cas dégénérés) + vérification sur l'image d'exemple
-  (regard ≈ neutre, boîte du visage dans [0,1]).
-- 59 tests ; auto-test gelé 19/19.
+- 65 tests (6 nouveaux : courbe identité, forme, bornes/interpolation, intégration dans
+  `map_axis`/`map_pose`, aller-retour dans les profils).
+- Script UI hors écran : création/déplacement/reset d'une courbe par axe → settings.

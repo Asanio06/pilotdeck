@@ -1,4 +1,4 @@
 """PilotDeck — head tracking webcam pour Microsoft Flight Simulator 2020/2024."""
 
-__version__ = "0.7.0"
+__version__ = "0.8.0"
 __all__ = ["__version__"]

@@ -31,6 +31,7 @@ class MapParams:
     invert_y: bool = False
     invert_z: bool = False
     expo: float = 0.0             # 0 = linéaire ; 0.9 = très doux autour du centre
+    curves: dict | None = None    # {axe: (y0.25, y0.5, y0.75)} — None/absent = linéaire
 
     @classmethod
     def from_settings(cls, s) -> "MapParams":
@@ -49,6 +50,7 @@ class MapParams:
             invert_y=bool(s.invert_y),
             invert_z=bool(s.invert_z),
             expo=float(getattr(s, "expo", 0.0)),
+            curves=dict(getattr(s, "curves", {}) or {}),
         )
 
 
@@ -77,27 +79,69 @@ def apply_expo(value: float, expo: float) -> float:
     return (1.0 - k) * x + k * x * x * x
 
 
+CURVE_X = (0.0, 0.25, 0.5, 0.75, 1.0)
+
+
+def normalize_curve(points):
+    """3 valeurs y (x = 0,25 / 0,5 / 0,75) bornées [0,1] ; None si absentes/invalides."""
+    if not isinstance(points, (list, tuple)) or len(points) < 3:
+        return None
+    try:
+        return tuple(max(0.0, min(1.0, float(v))) for v in points[:3])
+    except (TypeError, ValueError):
+        return None
+
+
+def apply_curve(value_norm: float, curve) -> float:
+    """Courbe de réponse par morceaux : f(0)=0, f(1)=1, 3 points réglables entre les deux.
+
+    ``value_norm`` ∈ [-1, 1] (signe conservé, interpolation sur |x|).
+    """
+    pts = normalize_curve(curve)
+    if pts is None:
+        return value_norm
+    x = max(-1.0, min(1.0, float(value_norm)))
+    sign = -1.0 if x < 0 else 1.0
+    ax = abs(x)
+    ys = (0.0,) + pts + (1.0,)
+    for i in range(4):
+        x0, x1 = CURVE_X[i], CURVE_X[i + 1]
+        if ax <= x1 or i == 3:
+            t = (ax - x0) / (x1 - x0) if x1 > x0 else 0.0
+            return sign * (ys[i] + (ys[i + 1] - ys[i]) * t)
+    return value_norm
+
+
 def map_axis(value: float, deadzone: float, gain: float, limit: float,
-             invert: bool = False, expo: float = 0.0) -> float:
+             invert: bool = False, expo: float = 0.0, curve=None) -> float:
     v = -value if invert else value
     v = apply_deadzone(v, deadzone)
     if expo > 0.0 and limit > 0.0:
         v = apply_expo(v / limit, expo) * limit
+    if curve is not None and limit > 0.0:
+        v = apply_curve(max(-1.0, min(1.0, v / limit)), curve) * limit
     v = v * gain
     return soft_limit(v, limit)
 
 
 def map_pose(rel: Pose, p: MapParams) -> Pose:
     """Pose relative (physique, neutre = 0) -> pose simulée."""
+    cv = p.curves or {}
     return Pose(
-        yaw=map_axis(rel.yaw, p.deadzone_rot, p.yaw_gain, p.yaw_limit, p.invert_yaw, p.expo),
+        yaw=map_axis(rel.yaw, p.deadzone_rot, p.yaw_gain, p.yaw_limit, p.invert_yaw, p.expo,
+                     cv.get("yaw")),
         pitch=map_axis(rel.pitch, p.deadzone_rot, p.pitch_gain, p.pitch_limit, p.invert_pitch,
-                       p.expo),
-        roll=map_axis(rel.roll, p.deadzone_rot, p.roll_gain, p.roll_limit, p.invert_roll, p.expo),
-        x=map_axis(rel.x, p.deadzone_trans, p.trans_gain, p.trans_limit, p.invert_x, p.expo),
-        y=map_axis(rel.y, p.deadzone_trans, p.trans_gain, p.trans_limit, p.invert_y, p.expo),
-        z=map_axis(rel.z, p.deadzone_trans, p.trans_gain, p.trans_limit, p.invert_z, p.expo),
+                       p.expo, cv.get("pitch")),
+        roll=map_axis(rel.roll, p.deadzone_rot, p.roll_gain, p.roll_limit, p.invert_roll, p.expo,
+                      cv.get("roll")),
+        x=map_axis(rel.x, p.deadzone_trans, p.trans_gain, p.trans_limit, p.invert_x, p.expo,
+                   cv.get("x")),
+        y=map_axis(rel.y, p.deadzone_trans, p.trans_gain, p.trans_limit, p.invert_y, p.expo,
+                   cv.get("y")),
+        z=map_axis(rel.z, p.deadzone_trans, p.trans_gain, p.trans_limit, p.invert_z, p.expo,
+                   cv.get("z")),
     )
 
 
-__all__ = ["MapParams", "apply_deadzone", "apply_expo", "soft_limit", "map_axis", "map_pose"]
+__all__ = ["MapParams", "apply_deadzone", "apply_expo", "apply_curve", "normalize_curve",
+           "soft_limit", "map_axis", "map_pose", "CURVE_X"]

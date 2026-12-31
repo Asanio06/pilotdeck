@@ -12,13 +12,19 @@ import json
 #: champs mémorisés par avion (ni caméra, ni hotkeys, ni SimConnect)
 PROFILE_FIELDS = (
     "sensitivity", "smoothing", "deadzone_deg", "roll_gain", "trans_gain", "expo", "eye_gain",
-    "invert_yaw", "invert_pitch", "invert_roll", "invert_x", "invert_y", "invert_z",
+    "curves", "invert_yaw", "invert_pitch", "invert_roll", "invert_x", "invert_y", "invert_z",
 )
 
 
 def snapshot(settings) -> dict:
-    """Réglages courants qui composent un profil."""
-    return {k: getattr(settings, k) for k in PROFILE_FIELDS if hasattr(settings, k)}
+    """Réglages courants qui composent un profil (copies pour les structures mutables)."""
+    data = {k: getattr(settings, k) for k in PROFILE_FIELDS if hasattr(settings, k)}
+    cv = data.get("curves")
+    if isinstance(cv, dict):
+        data["curves"] = {str(a): [float(v) for v in pts[:3]]
+                          for a, pts in cv.items()
+                          if isinstance(pts, (list, tuple)) and len(pts) >= 3}
+    return data
 
 
 def apply_profile(settings, data) -> bool:
@@ -32,7 +38,12 @@ def apply_profile(settings, data) -> bool:
         cur = getattr(settings, k, None)
         val = data[k]
         try:
-            if isinstance(cur, bool):
+            if k == "curves":
+                src = val if isinstance(val, dict) else {}
+                val = {str(a): [float(v) for v in pts[:3]]
+                       for a, pts in src.items()
+                       if isinstance(pts, (list, tuple)) and len(pts) >= 3}
+            elif isinstance(cur, bool):
                 val = bool(val)
             elif isinstance(cur, int) and not isinstance(cur, bool):
                 val = int(round(float(val)))

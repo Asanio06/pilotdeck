@@ -3,6 +3,17 @@
 Le format suit [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) et
 [SemVer](https://semver.org/lang/fr/).
 
+## [0.8.0] — 2026-12-31
+
+### Ajouté
+- **Courbes de réponse par axe** : `core.mapping.apply_curve/normalize_curve` (3 points,
+  f(0)=0, f(1)=1, interpolation linéaire par morceaux), paramètre `curve` de `map_axis`,
+  `MapParams.curves`, `Settings.curves`, champ `curves` des profils.
+- **Éditeur graphique** : `widgets.CurveCanvas` (canvas 3 points draggables, grille,
+  diagonale de référence, graduations) + `CurveEditorDialog` (sélecteur d'axe, reset par axe),
+  bouton « Courbes par axe… » dans Réglages avancés.
+- Tests `tests/test_curves.py` (6) → 65 tests.
+
 ## [0.7.0] — 2026-12-31
 
 ### Ajouté
@@ -180,3 +191,4 @@ Première version utilisable.
 [0.6.0]: https://github.com/Asanio06/pilotdeck/releases/tag/v0.6.0
 [0.6.1]: https://github.com/Asanio06/pilotdeck/releases/tag/v0.6.1
 [0.7.0]: https://github.com/Asanio06/pilotdeck/releases/tag/v0.7.0
+[0.8.0]: https://github.com/Asanio06/pilotdeck/releases/tag/v0.8.0

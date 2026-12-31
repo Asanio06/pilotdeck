@@ -1,4 +1,4 @@
-# Spécification — PilotDeck 0.7.0
+# Spécification — PilotDeck 0.8.0
 
 > Head tracking webcam pour Microsoft Flight Simulator 2020 / 2024.
 > Ce document fixe le périmètre de la version 0.2.0 (« première version utilisable »),
@@ -244,3 +244,16 @@ sans laisser de trace dans le registre à la fermeture.
 | FR-59 | `gaze_from_landmarks` : (gx, gy) normalisés depuis les iris ; gx>0 = regard vers la droite de l'image (gauche pilote), gy>0 = vers le haut ; borné ±1.5 ; None si points dégénérés | `tests/test_gaze.py` |
 | FR-60 | Option « Suivi du regard (yeux) » : `eye_gain` 0 par défaut, 12° activé ; yaw += gx·eye_gain, pitch += gy·eye_gain·0.6 ; appliqué avant le pipeline (le neutre absorbe le repos) | `Engine._run`, script UI |
 | FR-61 | `eye_gain` mémorisé dans les profils par avion ; le toggle se resynchronise au changement de profil et à la réinitialisation | `refresh()` + `_reset_profile_fields` |
+
+
+---
+
+## 17. Ajouts 0.8.0 — courbes de réponse par axe
+
+| ID | Exigence | Vérification |
+|---|---|---|
+| FR-62 | `apply_curve(v, curve)` : 3 points y réglables à x=25/50/75 %, extrémités fixes 0→0 et 100→100, interpolation par morceaux, symétrie de signe, entrée bornée [-1,1] | `tests/test_curves.py` |
+| FR-63 | La courbe s'applique dans `map_axis` après zone morte/expo et avant gain/limite douce ; `MapParams.curves` lit `Settings.curves` | `test_map_axis_applies_curve_after_deadzone`, `test_map_pose_uses_per_axis_curve` |
+| FR-64 | Éditeur graphique `CurveCanvas` + `CurveEditorDialog` (sélecteur Yaw/Pitch/Roll/X/Y/Z, glisser 3 points, reset par axe) ; bouton d'ouverture dans Réglages avancés | script UI offscreen + captures |
+| FR-65 | `curves` fait partie des `PROFILE_FIELDS` (copie profonde au snapshot, import/export JSON) | `test_curves_survive_profile_roundtrip` |
+| FR-66 | Une courbe strictement linéaire n'est pas stockée (nettoyage de `settings.curves`) | script UI offscreen |

@@ -20,8 +20,8 @@ from ..joystick import ButtonWatcher, format_binding, joy_count
 from ..profiles import PROFILE_FIELDS, snapshot as profile_snapshot
 from ..resources import bridge_source_dir, icon_path, model_path
 from .theme import COLORS, build_qss
-from .widgets import (CameraPreview, Card, GradientRoot, HeadDial, HotkeyRow, LogoMark,
-                      SliderRow, StatusChip, ToggleCell, make_font, make_label)
+from .widgets import (CameraPreview, Card, CurveCanvas, GradientRoot, HeadDial, HotkeyRow,
+                      LogoMark, SliderRow, StatusChip, ToggleCell, make_font, make_label)
 
 
 # --------------------------------------------------------------------------- main
@@ -36,6 +36,7 @@ class MainWindow(GradientRoot):
         self._wizard: SetupWizard | None = None
         self.hotkey_manager = None
         self.adv_dialog: AdvancedDialog | None = None
+        self.curve_dialog: CurveEditorDialog | None = None
         self._tick_n = 0
         self._profile_stamp = 0
 
@@ -337,6 +338,8 @@ class MainWindow(GradientRoot):
         self.sl_dead.set_value(s.deadzone_deg)
         if self.adv_dialog is not None:
             self.adv_dialog.refresh()
+        if self.curve_dialog is not None:
+            self.curve_dialog._load_axis()
         self.dial.deadzone_deg = float(s.deadzone_deg)
         self.dial.update()
 
@@ -446,6 +449,14 @@ class MainWindow(GradientRoot):
         self.adv_dialog.show()
         self.adv_dialog.raise_()
         self.adv_dialog.activateWindow()
+
+    def _open_curves(self) -> None:
+        if self.curve_dialog is None:
+            self.curve_dialog = CurveEditorDialog(self)
+        self.curve_dialog._load_axis()
+        self.curve_dialog.show()
+        self.curve_dialog.raise_()
+        self.curve_dialog.activateWindow()
 
     def on_hotkey(self, action: str) -> None:
         if action == "recenter":
@@ -897,7 +908,7 @@ class AdvancedDialog(QDialog):
         s = win.settings
         self.setWindowTitle("PilotDeck — réglages avancés")
         self.setModal(False)
-        self.resize(680, 620)
+        self.resize(680, 690)
         v = QVBoxLayout(self)
         v.setContentsMargins(24, 20, 24, 16)
         v.setSpacing(10)
@@ -961,6 +972,15 @@ class AdvancedDialog(QDialog):
             "PilotDeck en même temps que lui. Nécessite l'exécutable Windows.")
         self.tgl_autostart.toggled.connect(win._on_autostart)
         v.addWidget(self.tgl_autostart)
+        crow = QHBoxLayout()
+        btn_curves = QPushButton("Courbes par axe…")
+        btn_curves.setObjectName("ghost")
+        btn_curves.setCursor(Qt.CursorShape.PointingHandCursor)
+        btn_curves.setToolTip("Ouvrir l'éditeur de courbes de réponse (3 points par axe)")
+        btn_curves.clicked.connect(win._open_curves)
+        crow.addWidget(btn_curves)
+        crow.addStretch(1)
+        v.addLayout(crow)
         prow = QHBoxLayout()
         prow.setSpacing(8)
         btn_exp = QPushButton("Exporter les profils…")
@@ -1010,6 +1030,84 @@ class AdvancedDialog(QDialog):
         self.tgl_eye.switch.blockSignals(True)
         self.tgl_eye.switch.setChecked(bool(float(getattr(s, "eye_gain", 0.0) or 0.0) > 0.0))
         self.tgl_eye.switch.blockSignals(False)
+
+
+
+
+class CurveEditorDialog(QDialog):
+    """Éditeur de courbes de réponse par axe (3 points draggables, 0/25/50/75/100 %)."""
+
+    AXES = (("yaw", "Yaw"), ("pitch", "Pitch"), ("roll", "Roll"),
+            ("x", "X (avant/arrière)"), ("y", "Y (côté)"), ("z", "Z (haut/bas)"))
+
+    def __init__(self, win: "MainWindow"):
+        super().__init__(win)
+        self._win = win
+        self.setWindowTitle("PilotDeck — courbes par axe")
+        self.setModal(False)
+        self.resize(520, 560)
+        v = QVBoxLayout(self)
+        v.setContentsMargins(22, 18, 22, 16)
+        v.setSpacing(10)
+        v.addWidget(make_label("Courbes par axe", size=18, weight=700))
+        row = QHBoxLayout()
+        row.setSpacing(8)
+        row.addWidget(make_label("Axe :", size=12, weight=600, color=COLORS["MUTED"]))
+        self.combo = QComboBox()
+        for key, label in self.AXES:
+            self.combo.addItem(label, key)
+        row.addWidget(self.combo, 1)
+        v.addLayout(row)
+        self.canvas = CurveCanvas()
+        v.addWidget(self.canvas, 1)
+        hint = make_label(
+            "Glissez les 3 points : plus la courbe monte tôt, plus l'axe réagit fort autour "
+            "du centre. La diagonale pointillée = linéaire (par défaut).", size=11,
+            color=COLORS["FAINT"])
+        hint.setWordWrap(True)
+        v.addWidget(hint)
+        row2 = QHBoxLayout()
+        reset_btn = QPushButton("Réinitialiser cet axe")
+        reset_btn.setObjectName("ghost")
+        reset_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+        reset_btn.clicked.connect(self._reset_axis)
+        close_btn = QPushButton("Fermer")
+        close_btn.setObjectName("ghost")
+        close_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+        close_btn.clicked.connect(self.close)
+        row2.addWidget(reset_btn)
+        row2.addStretch(1)
+        row2.addWidget(close_btn)
+        v.addLayout(row2)
+        self.combo.currentIndexChanged.connect(self._load_axis)
+        self.canvas.changed.connect(self._on_changed)
+        self._load_axis()
+
+    def _axis(self) -> str:
+        return str(self.combo.currentData())
+
+    def _load_axis(self) -> None:
+        curves = getattr(self._win.settings, "curves", {}) or {}
+        pts = curves.get(self._axis()) if isinstance(curves, dict) else None
+        self.canvas.set_points(pts if pts else [0.25, 0.5, 0.75])
+
+    def _on_changed(self, pts) -> None:
+        s = self._win.settings
+        if not isinstance(getattr(s, "curves", None), dict):
+            s.curves = {}
+        ident = (0.25, 0.5, 0.75)
+        if len(pts) == 3 and all(abs(a - b) < 1e-9 for a, b in zip(pts, ident)):
+            s.curves.pop(self._axis(), None)
+        else:
+            s.curves[self._axis()] = [float(x) for x in pts]
+        self._win._schedule_save()
+
+    def _reset_axis(self) -> None:
+        s = self._win.settings
+        if isinstance(getattr(s, "curves", None), dict):
+            s.curves.pop(self._axis(), None)
+        self.canvas.set_points([0.25, 0.5, 0.75])
+        self._win._schedule_save()
 
 
 class JoyCaptureDialog(QDialog):
@@ -1172,4 +1270,4 @@ def run_app() -> int:
 
 
 __all__ = ["MainWindow", "SetupWizard", "DiagnosticsDialog", "KeyCaptureDialog",
-           "run_app", "make_font"]
+           "CurveEditorDialog", "run_app", "make_font"]

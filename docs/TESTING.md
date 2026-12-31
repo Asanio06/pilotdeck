@@ -2,7 +2,7 @@
 
 ## Automatisé (à chaque push, CI GitHub Actions)
 
-### Linux (`pytest`, 59 tests)
+### Linux (`pytest`, 65 tests)
 - `tests/test_core.py` : Pose, One-Euro, paramètres de fluidité, FSM de suivi,
   deadzone, limite douce, mapping, pipeline (auto-neutre, échelon, perte de visage,
   pause/reprise sans saut, recentrage, **vitesse estimée**, **extrapolation plafonnée**).
@@ -117,3 +117,10 @@
 - `test_landmarker_detects_sample_image` vérifie aussi `last_box` ∈ [0,1] et `last_gaze` borné.
 - Manuel : activer « Suivi du regard (yeux) », regarder à gauche/droite/ haut/bas sans bouger la
   tête ; F9 recentre (le repos des yeux est absorbé).
+
+## 0.8.0
+- `tests/test_curves.py` : identité, forme (y(25/50/75), symétrie, hors bornes), validité,
+  application dans map_axis/map_pose, aller-retour profils avec copie.
+- Script UI : ouverture éditeur, changement de courbe par axe, reset, relecture au changement d'axe.
+- Manuel : Réglages avancés → Courbes par axe… → glisser un point → vérifier la réponse en
+  jeu ; « Réinitialiser cet axe » → retour linéaire.

@@ -80,6 +80,15 @@ def main():
     win.adv_dialog.close()
     app.processEvents()
 
+    # éditeur de courbes (avec une courbe douce pour l'illustration)
+    settings.curves = {"yaw": [0.08, 0.5, 0.92]}
+    win._open_curves()
+    app.processEvents()
+    win.curve_dialog.grab().save("/tmp/pilotdeck_curves.png")
+    win.curve_dialog.close()
+    settings.curves = {}
+    app.processEvents()
+
     # wizard pages
     win.show_wizard()
     app.processEvents()
