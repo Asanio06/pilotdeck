@@ -58,6 +58,10 @@ def test_landmarker_detects_sample_image():
     rgb = cv2.cvtColor(img, cv2.COLOR_BGR2RGB)
     pose = lm.detect(rgb, 1000)
     assert pose is not None
+    # boîte du visage + regard (iris) calculés depuis les 478 landmarks
+    assert lm.last_box is not None and all(0.0 <= v <= 1.0 for v in lm.last_box)
+    assert lm.last_gaze is not None
+    assert -1.5 <= lm.last_gaze[0] <= 1.5 and -1.5 <= lm.last_gaze[1] <= 1.5
     assert abs(pose.yaw) < 45 and abs(pose.pitch) < 45 and abs(pose.roll) < 45
     assert 50 < pose.z < 3000
     # deuxième image (timestamp suivant) : toujours détecté

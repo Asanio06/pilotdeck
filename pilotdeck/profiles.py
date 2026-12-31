@@ -11,7 +11,7 @@ import json
 
 #: champs mémorisés par avion (ni caméra, ni hotkeys, ni SimConnect)
 PROFILE_FIELDS = (
-    "sensitivity", "smoothing", "deadzone_deg", "roll_gain", "trans_gain", "expo",
+    "sensitivity", "smoothing", "deadzone_deg", "roll_gain", "trans_gain", "expo", "eye_gain",
     "invert_yaw", "invert_pitch", "invert_roll", "invert_x", "invert_y", "invert_z",
 )
 

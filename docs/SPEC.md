@@ -1,4 +1,4 @@
-# Spécification — PilotDeck 0.6.1
+# Spécification — PilotDeck 0.7.0
 
 > Head tracking webcam pour Microsoft Flight Simulator 2020 / 2024.
 > Ce document fixe le périmètre de la version 0.2.0 (« première version utilisable »),
@@ -233,3 +233,14 @@ sans laisser de trace dans le registre à la fermeture.
 |---|---|---|
 | FR-57 | Presets « Avion léger », « Liner », « Hélico », « Réactif » : n'appliquent que sensibilité, fluidité, zone morte, expo, gain translation (inversions inchangées) | `tests/test_presets.py` |
 | FR-58 | Documentation utilisateur en anglais (`README.en.md`) | relecture |
+
+
+---
+
+## 16. Ajouts 0.7.0 — suivi du regard (yeux)
+
+| ID | Exigence | Vérification |
+|---|---|---|
+| FR-59 | `gaze_from_landmarks` : (gx, gy) normalisés depuis les iris ; gx>0 = regard vers la droite de l'image (gauche pilote), gy>0 = vers le haut ; borné ±1.5 ; None si points dégénérés | `tests/test_gaze.py` |
+| FR-60 | Option « Suivi du regard (yeux) » : `eye_gain` 0 par défaut, 12° activé ; yaw += gx·eye_gain, pitch += gy·eye_gain·0.6 ; appliqué avant le pipeline (le neutre absorbe le repos) | `Engine._run`, script UI |
+| FR-61 | `eye_gain` mémorisé dans les profils par avion ; le toggle se resynchronise au changement de profil et à la réinitialisation | `refresh()` + `_reset_profile_fields` |

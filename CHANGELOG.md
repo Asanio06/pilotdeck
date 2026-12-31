@@ -3,6 +3,16 @@
 Le format suit [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) et
 [SemVer](https://semver.org/lang/fr/).
 
+## [0.7.0] — 2026-12-31
+
+### Ajouté
+- `pose.landmarker.gaze_from_landmarks` : regard (gx, gy) depuis les iris (indices 468/473,
+  coins 33/133/362/263, paupières 159/145/386/374), borné [-1.5, 1.5] ; `HeadLandmarker.last_gaze`.
+- Réglage `eye_gain` (0 = off, 12° quand activé) + toggle « Suivi du regard (yeux) » dans
+  Réglages avancés ; injection du regard dans la pose avant le pipeline (le neutre absorbe le repos).
+- `eye_gain` ajouté aux `PROFILE_FIELDS` (mémorisé par avion).
+- Tests : `tests/test_gaze.py` + assertions boîte/regard dans test d'intégration → 59 tests.
+
 ## [0.6.1] — 2026-12-31
 
 ### Ajouté
@@ -169,3 +179,4 @@ Première version utilisable.
 [0.5.2]: https://github.com/Asanio06/pilotdeck/releases/tag/v0.5.2
 [0.6.0]: https://github.com/Asanio06/pilotdeck/releases/tag/v0.6.0
 [0.6.1]: https://github.com/Asanio06/pilotdeck/releases/tag/v0.6.1
+[0.7.0]: https://github.com/Asanio06/pilotdeck/releases/tag/v0.7.0

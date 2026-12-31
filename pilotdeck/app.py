@@ -330,6 +330,15 @@ class Engine:
                     proc = img
                 rgb = cv2.cvtColor(proc, cv2.COLOR_BGR2RGB)
                 pose = self.landmarker.detect(rgb, int(frame.ts * 1000.0))
+                if pose is not None:
+                    eye_g = float(getattr(self.settings, "eye_gain", 0.0) or 0.0)
+                    gaze = getattr(self.landmarker, "last_gaze", None)
+                    if eye_g > 0.0 and gaze is not None:
+                        gx = max(-1.0, min(1.0, gaze[0]))
+                        gy = max(-1.0, min(1.0, gaze[1]))
+                        pose = Pose(pose.yaw + gx * eye_g,
+                                    pose.pitch + gy * eye_g * 0.6,
+                                    pose.roll, pose.x, pose.y, pose.z)
             except Exception as exc:
                 with self._status_lock:
                     self._status["error"] = f"detect: {exc}"

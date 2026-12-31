@@ -2,7 +2,7 @@
 
 ## Automatisé (à chaque push, CI GitHub Actions)
 
-### Linux (`pytest`, 56 tests)
+### Linux (`pytest`, 59 tests)
 - `tests/test_core.py` : Pose, One-Euro, paramètres de fluidité, FSM de suivi,
   deadzone, limite douce, mapping, pipeline (auto-neutre, échelon, perte de visage,
   pause/reprise sans saut, recentrage, **vitesse estimée**, **extrapolation plafonnée**).
@@ -111,3 +111,9 @@
 ## 0.6.1
 - `tests/test_presets.py` : application d'un preset, préservation des inversions/gains non
   listés, nom inconnu sans effet, bornes de valeurs.
+
+## 0.7.0
+- `tests/test_gaze.py` : neutralité (0,0), signes droite/gauche/haut/bas, cas dégénérés/None.
+- `test_landmarker_detects_sample_image` vérifie aussi `last_box` ∈ [0,1] et `last_gaze` borné.
+- Manuel : activer « Suivi du regard (yeux) », regarder à gauche/droite/ haut/bas sans bouger la
+  tête ; F9 recentre (le repos des yeux est absorbé).

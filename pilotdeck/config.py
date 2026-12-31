@@ -40,6 +40,7 @@ class Settings:
     roll_gain: float = 0.8
     trans_gain: float = 1.0
     expo: float = 0.0                 # courbe douce autour du centre (0..0.9)
+    eye_gain: float = 0.0             # suivi du regard (yeux) : degrés ajoutés au débattement max (0 = off)
     invert_yaw: bool = False
     invert_pitch: bool = False
     invert_roll: bool = False

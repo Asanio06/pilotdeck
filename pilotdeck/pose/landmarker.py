@@ -31,6 +31,45 @@ SIGN_Y = 1.0
 SIGN_Z = -1.0
 
 
+# Indices MediaPipe Face Landmarker (478 points, iris incluse)
+_R_EYE_OUT, _R_EYE_IN, _R_IRIS = 33, 133, 468      # œil droit du sujet (à gauche dans l'image)
+_L_EYE_IN, _L_EYE_OUT, _L_IRIS = 362, 263, 473     # œil gauche du sujet (à droite dans l'image)
+_R_LID_TOP, _R_LID_BOT = 159, 145
+_L_LID_TOP, _L_LID_BOT = 386, 374
+
+
+def gaze_from_landmarks(landmarks) -> Optional[tuple[float, float]]:
+    """Regard (gx, gy) ∈ ~[-1, 1] depuis les landmarks d'iris.
+
+    gx > 0 : yeux déviés vers la droite de l'image (= gauche du pilote, comme le yaw).
+    gy > 0 : yeux levés.  None si les points sont absents ou dégénérés.
+    """
+    try:
+        def px(i: int) -> float:
+            return float(landmarks[i].x)
+
+        def py(i: int) -> float:
+            return float(landmarks[i].y)
+
+        def frac(a: float, b: float, v: float):
+            d = b - a
+            return (v - a) / d if abs(d) > 1e-6 else None
+
+        tr = frac(px(_R_EYE_OUT), px(_R_EYE_IN), px(_R_IRIS))
+        tl = frac(px(_L_EYE_IN), px(_L_EYE_OUT), px(_L_IRIS))
+        vr = frac(py(_R_LID_TOP), py(_R_LID_BOT), py(_R_IRIS))
+        vl = frac(py(_L_LID_TOP), py(_L_LID_BOT), py(_L_IRIS))
+        hs = [t for t in (tr, tl) if t is not None]
+        vs = [t for t in (vr, vl) if t is not None]
+        if not hs or not vs:
+            return None
+        gx = 2.0 * (sum(hs) / len(hs) - 0.5)
+        gy = 2.0 * (0.45 - sum(vs) / len(vs))
+        return max(-1.5, min(1.5, gx)), max(-1.5, min(1.5, gy))
+    except Exception:
+        return None
+
+
 def _orthonormalize(R: np.ndarray) -> np.ndarray:
     u, _, vt = np.linalg.svd(R)
     rn = u @ vt
@@ -80,6 +119,7 @@ class HeadLandmarker:
         self._lm = vision.FaceLandmarker.create_from_options(options)
         self._last_ts = 0
         self.last_box: Optional[tuple[float, float, float, float]] = None
+        self.last_gaze: Optional[tuple[float, float]] = None
         self.model_path = str(model_path)
 
     def detect(self, rgb: np.ndarray, ts_ms: int) -> Optional[Pose]:
@@ -91,6 +131,7 @@ class HeadLandmarker:
         result = self._lm.detect_for_video(image, ts)
         if not result.face_landmarks or not result.facial_transformation_matrixes:
             self.last_box = None
+            self.last_gaze = None
             return None
         lm = result.face_landmarks[0]
         xs = [p.x for p in lm]
@@ -101,6 +142,7 @@ class HeadLandmarker:
                              min(1.0, max(xs) + pad), min(1.0, max(ys) + pad))
         else:
             self.last_box = None
+        self.last_gaze = gaze_from_landmarks(lm)
         return matrix_to_pose(result.facial_transformation_matrixes[0])
 
     def close(self) -> None:
@@ -110,4 +152,4 @@ class HeadLandmarker:
             pass
 
 
-__all__ = ["HeadLandmarker", "matrix_to_pose"]
+__all__ = ["HeadLandmarker", "matrix_to_pose", "gaze_from_landmarks"]

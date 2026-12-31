@@ -360,6 +360,15 @@ class MainWindow(GradientRoot):
         self._refresh_controls()
         self._schedule_save()
 
+    def _on_eye(self, checked: bool) -> None:
+        self.settings.eye_gain = 12.0 if checked else 0.0
+        self._schedule_save()
+        try:
+            from ..log import log
+            log(f"suivi du regard : {'activé' if checked else 'désactivé'}")
+        except Exception:
+            pass
+
     def _sync_autostart_toggle(self) -> None:
         dlg = self.adv_dialog
         if dlg is None:
@@ -888,7 +897,7 @@ class AdvancedDialog(QDialog):
         s = win.settings
         self.setWindowTitle("PilotDeck — réglages avancés")
         self.setModal(False)
-        self.resize(680, 580)
+        self.resize(680, 620)
         v = QVBoxLayout(self)
         v.setContentsMargins(24, 20, 24, 16)
         v.setSpacing(10)
@@ -940,6 +949,12 @@ class AdvancedDialog(QDialog):
                            "Sans SimConnect : réglage ignoré.", size=11, color=COLORS["FAINT"])
         ahint.setWordWrap(True)
         v.addWidget(ahint)
+        self.tgl_eye = ToggleCell("Suivi du regard (yeux)", bool(s.eye_gain > 0.0))
+        self.tgl_eye.setToolTip("Ajoute un petit débattement yaw/pitch quand les yeux bougent "
+                                "(iris MediaPipe) : vise les instruments sans tourner la tête. "
+                                "Gain fixe ~12°.")
+        self.tgl_eye.toggled.connect(win._on_eye)
+        v.addWidget(self.tgl_eye)
         self.tgl_autostart = ToggleCell("Lancer avec MSFS (exe.xml)", _autostart_enabled())
         self.tgl_autostart.setToolTip(
             "Ajoute un bloc PilotDeck dans exe.xml (MSFS Store/Steam) : MSFS démarrera "
@@ -992,6 +1007,9 @@ class AdvancedDialog(QDialog):
         self.tgl_autopause.switch.blockSignals(True)
         self.tgl_autopause.switch.setChecked(bool(getattr(s, "autopause", True)))
         self.tgl_autopause.switch.blockSignals(False)
+        self.tgl_eye.switch.blockSignals(True)
+        self.tgl_eye.switch.setChecked(bool(float(getattr(s, "eye_gain", 0.0) or 0.0) > 0.0))
+        self.tgl_eye.switch.blockSignals(False)
 
 
 class JoyCaptureDialog(QDialog):
