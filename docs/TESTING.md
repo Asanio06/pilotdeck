@@ -2,7 +2,7 @@
 
 ## Automatisé (à chaque push, CI GitHub Actions)
 
-### Linux (`pytest`, 118 tests)
+### Linux (`pytest`, 119 tests)
 - `tests/test_core.py` : Pose, One-Euro, paramètres de fluidité, FSM de suivi,
   deadzone, limite douce, mapping, pipeline (auto-neutre, échelon, perte de visage,
   pause/reprise sans saut, recentrage, **vitesse estimée**, **extrapolation plafonnée**).
@@ -207,3 +207,9 @@
 - `scripts/bench_pipeline.py` : σ repos 0,000° aux 4 niveaux (avant 0,044/0,036/0,030/0,024°).
 - Manuel Windows : s'arrêter après un mouvement → la vue se fige (zéro tremblement) ; bouger
   à nouveau → reprise immédiate. Amplitude 1,5–1,8 en A320 → atteindre le panel en haut à droite.
+
+## 0.20.0
+- `tests/test_curves.py` : la courbe yaw s'applique sur la plage tête ±50° (pas ±160° de limite) ;
+  continuité linéaire au-delà de la plage (25°/50°/70°/±70°).
+- Manuel Windows : éditeur de courbes → un point à 25 % correspond à 12,5° de lacet de tête
+  (50 % à 25°, 75 % à 37,5°).

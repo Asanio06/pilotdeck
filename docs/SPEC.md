@@ -1,4 +1,4 @@
-# Spécification — PilotDeck 0.19.0
+# Spécification — PilotDeck 0.20.0
 
 > Head tracking webcam pour Microsoft Flight Simulator 2020 / 2024.
 > Ce document fixe le périmètre de la version 0.2.0 (« première version utilisable »),
@@ -401,3 +401,13 @@ sans effet (15,4 ms) → ROI crop abandonné, piste GPU retenue.
 | FR-118 | `Settings.amplitude` (1,0) × tous les gains (`MapParams.from_settings`) ; curseur « Amplitude (×) » 0,5–3,0 | revue mapping ; script UI offscreen (1,6 → 4,16/3,33) |
 | FR-119 | Vitesse writer = 0 quand verrouillé ; hold reset à recenter / neutre / perte / reprise / pause | revue `pipeline.py` |
 | FR-120 | Journal auto-pause : « auto-pause : suivi suspendu (hors cockpit ou sim en pause) » / « suivi repris (retour cockpit) » | revue `app._update_auto_pause` ; `pilotdeck.log` |
+
+---
+
+## 30. Correctif 0.20.0 — plage réelle des courbes par axe
+
+| ID | Exigence | Vérification |
+|---|---|---|
+| FR-121 | Courbe par axe normalisée sur une plage **tête** : `curve_yaw_span=50°`, `curve_pitch_span=35°`, `curve_roll_span=30°`, `curve_trans_span=80 mm` (au lieu de ±limit 160/85/45/250) | `test_map_pose_uses_per_axis_curve` |
+| FR-122 | Au-delà de la plage : continuité linéaire pente 1 (pas de plafond à span) ; symétrique | `test_curve_span_domain_and_linear_continuity` |
+| FR-123 | Libellé de l'éditeur de courbes mis à jour (« Plage : 0–50° de lacet … au-delà, réponse linéaire ») | revue `CurveEditorDialog` |

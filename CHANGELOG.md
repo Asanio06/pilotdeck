@@ -3,6 +3,16 @@
 Le format suit [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) et
 [SemVer](https://semver.org/lang/fr/).
 
+## [0.20.0] — 2026-12-31
+
+### Corrigé (courbes par axe inutilisables au-delà de ~20 % de la course)
+- La courbe était normalisée par `limit` (±160° / ±85° / ±45° / ±250 mm) : un mouvement réel de
+  30° de lacet n'explorait que 19 % du canvas, points 50/75 % inatteignables.
+- `MapParams.curve_{yaw,pitch,roll,trans}_span` = 50° / 35° / 30° / 80 mm (unités de tête) ;
+  `map_axis(..., curve_span=)` applique la courbe sur cette plage ; au-delà, **continuité
+  linéaire** (pente 1, pas de plafond). Libellé de l'éditeur mis à jour.
+- `tests/test_curves.py` mis à jour + test plage/continuité → 119 tests.
+
 ## [0.19.0] — 2026-12-31
 
 ### Ajouté
@@ -348,3 +358,4 @@ Première version utilisable.
 [0.17.0]: https://github.com/Asanio06/pilotdeck/releases/tag/v0.17.0
 [0.18.0]: https://github.com/Asanio06/pilotdeck/releases/tag/v0.18.0
 [0.19.0]: https://github.com/Asanio06/pilotdeck/releases/tag/v0.19.0
+[0.20.0]: https://github.com/Asanio06/pilotdeck/releases/tag/v0.20.0

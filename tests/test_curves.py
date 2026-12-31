@@ -63,5 +63,21 @@ def test_map_pose_uses_per_axis_curve():
                   roll_gain=1.0, trans_gain=1.0, curves={"yaw": (0.1, 0.3, 0.6)})
     out = map_pose(Pose(yaw=30.0, pitch=30.0, roll=0.0, x=0, y=0, z=0), p)
     assert out.yaw < out.pitch          # yaw passe par la courbe douce, pitch non
-    y_norm = apply_curve(30.0 / p.yaw_limit, (0.1, 0.3, 0.6))
-    assert out.yaw == pytest.approx(p.yaw_limit * math.tanh(y_norm * p.yaw_limit / p.yaw_limit))
+    # la courbe yaw est définie sur la plage tête ±curve_yaw_span (50°), pas sur la limite 160°
+    x = 30.0 / p.curve_yaw_span
+    y_phys = apply_curve(x, (0.1, 0.3, 0.6)) * p.curve_yaw_span
+    assert out.yaw == pytest.approx(p.yaw_limit * math.tanh(y_phys / p.yaw_limit), abs=1e-6)
+
+
+def test_curve_span_domain_and_linear_continuity():
+    # plage 50° : mi-plage (25°) = point central de la courbe ; au-delà de 50°, pente 1
+    c = (0.1, 0.3, 0.6)
+    v_mid = map_axis(25.0, 0.0, 1.0, 1000.0, curve=c, curve_span=50.0)
+    assert v_mid == pytest.approx(apply_curve(0.5, c) * 50.0, abs=0.5)
+    v_edge = map_axis(50.0, 0.0, 1.0, 1000.0, curve=c, curve_span=50.0)
+    assert v_edge == pytest.approx(50.0, abs=0.2)
+    v_over = map_axis(70.0, 0.0, 1.0, 1000.0, curve=c, curve_span=50.0)
+    assert v_over == pytest.approx(70.0, abs=0.3)       # 50 + (70 − 50) : pas de plafond à 50°
+    # symétrie
+    v_neg = map_axis(-70.0, 0.0, 1.0, 1000.0, curve=c, curve_span=50.0)
+    assert v_neg == pytest.approx(-70.0, abs=0.3)

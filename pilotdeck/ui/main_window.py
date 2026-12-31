@@ -1201,8 +1201,9 @@ class CurveEditorDialog(QDialog):
         v.addWidget(self.canvas, 1)
         hint = make_label(
             "Glissez les 3 points : plus la courbe monte tôt, plus l'axe réagit fort autour "
-            "du centre. La diagonale pointillée = linéaire (par défaut).", size=11,
-            color=COLORS["FAINT"])
+            "du centre. La diagonale pointillée = linéaire (par défaut). Plage de la courbe : "
+            "0–50° de lacet (35° tangage, 30° roulis, 80 mm) ; au-delà, réponse linéaire.",
+            size=11, color=COLORS["FAINT"])
         hint.setWordWrap(True)
         v.addWidget(hint)
         row2 = QHBoxLayout()

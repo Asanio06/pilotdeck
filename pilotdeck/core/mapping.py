@@ -32,6 +32,12 @@ class MapParams:
     invert_z: bool = False
     expo: float = 0.0             # 0 = linéaire ; 0.9 = très doux autour du centre
     curves: dict | None = None    # {axe: (y0.25, y0.5, y0.75)} — None/absent = linéaire
+    # Plage (en unités de TÊTE : degrés/ mm) sur laquelle la courbe d'un axe est définie :
+    # x du canvas = [0..1] ↔ 0..span (au-delà : continuité linéaire de pente 1).
+    curve_yaw_span: float = 50.0
+    curve_pitch_span: float = 35.0
+    curve_roll_span: float = 30.0
+    curve_trans_span: float = 80.0
 
     @classmethod
     def from_settings(cls, s) -> "MapParams":
@@ -117,13 +123,28 @@ def apply_curve(value_norm: float, curve) -> float:
 
 
 def map_axis(value: float, deadzone: float, gain: float, limit: float,
-             invert: bool = False, expo: float = 0.0, curve=None) -> float:
+             invert: bool = False, expo: float = 0.0, curve=None,
+             curve_span: float = 0.0) -> float:
+    """Chaîne par axe : inversion → deadzone → expo → courbe → gain → limite douce.
+
+    ``curve_span`` = plage (unités de tête) de la courbe : x ∈ [0..1] du canvas ↔ 0..span.
+    Au-delà de la plage, la réponse continue **linéairement** (pente 1) pour ne pas plafonner
+    le débattement. Sans ``curve_span`` (0) la plage retombe sur ``limit`` (ancien comportement).
+    """
     v = -value if invert else value
     v = apply_deadzone(v, deadzone)
     if expo > 0.0 and limit > 0.0:
         v = apply_expo(v / limit, expo) * limit
-    if curve is not None and limit > 0.0:
-        v = apply_curve(max(-1.0, min(1.0, v / limit)), curve) * limit
+    if curve is not None:
+        span = float(curve_span) if curve_span and curve_span > 0.0 else float(limit)
+        if span > 0.0:
+            x = v / span
+            if x > 1.0:
+                v = span + (v - span)       # au-delà : continuité linéaire (pente 1)
+            elif x < -1.0:
+                v = -span + (v + span)
+            else:
+                v = apply_curve(x, curve) * span
     v = v * gain
     return soft_limit(v, limit)
 
@@ -133,17 +154,17 @@ def map_pose(rel: Pose, p: MapParams) -> Pose:
     cv = p.curves or {}
     return Pose(
         yaw=map_axis(rel.yaw, p.deadzone_rot, p.yaw_gain, p.yaw_limit, p.invert_yaw, p.expo,
-                     cv.get("yaw")),
+                     cv.get("yaw"), p.curve_yaw_span),
         pitch=map_axis(rel.pitch, p.deadzone_rot, p.pitch_gain, p.pitch_limit, p.invert_pitch,
-                       p.expo, cv.get("pitch")),
+                       p.expo, cv.get("pitch"), p.curve_pitch_span),
         roll=map_axis(rel.roll, p.deadzone_rot, p.roll_gain, p.roll_limit, p.invert_roll, p.expo,
-                      cv.get("roll")),
+                      cv.get("roll"), p.curve_roll_span),
         x=map_axis(rel.x, p.deadzone_trans, p.trans_gain, p.trans_limit, p.invert_x, p.expo,
-                   cv.get("x")),
+                   cv.get("x"), p.curve_trans_span),
         y=map_axis(rel.y, p.deadzone_trans, p.trans_gain, p.trans_limit, p.invert_y, p.expo,
-                   cv.get("y")),
+                   cv.get("y"), p.curve_trans_span),
         z=map_axis(rel.z, p.deadzone_trans, p.trans_gain, p.trans_limit, p.invert_z, p.expo,
-                   cv.get("z")),
+                   cv.get("z"), p.curve_trans_span),
     )
 
 
