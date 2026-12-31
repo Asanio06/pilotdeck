@@ -32,6 +32,7 @@ from .simconnect import SimConnectClient, should_auto_pause
 from .metrics import StageStats, format_stages
 from .core.physics import PhysicsEffects
 from .core.ground import GroundEffects
+from .gyro import GyroBuffer, GyroReader
 from .win_timer import (begin_precision, boost_current_thread, end_precision, mmcss_begin,
                         mmcss_end, wait_until)
 
@@ -77,6 +78,8 @@ class Engine:
         self._joy = JoystickBinder(self._joy_bindings, self._on_joy)
         self.physics = PhysicsEffects()
         self.ground = GroundEffects()
+        self.gyro_buf = GyroBuffer()
+        self.gyro_reader: Optional[GyroReader] = None
         self._phys_t = 0.0
 
         self._stop_evt = threading.Event()
@@ -149,6 +152,21 @@ class Engine:
         log(f"PilotDeck {__version__} — démarrage")
         begin_precision()   # Windows : timer 1 ms (sinon la boucle 120 Hz saute à ~15,6 ms)
         self._stats_log_t = time.perf_counter()
+        # gyroscope USB optionnel (#17) : lecture série → buffer intégré par le writer 120 Hz
+        if (bool(getattr(self.settings, "gyro_enabled", False))
+                and str(getattr(self.settings, "gyro_port", "") or "").strip()):
+            try:
+                self.gyro_buf.clear()
+                self.gyro_reader = GyroReader(
+                    str(self.settings.gyro_port).strip(),
+                    int(getattr(self.settings, "gyro_baud", 115200) or 115200),
+                    self.gyro_buf)
+                self.gyro_reader.start()
+                log(f"gyro : lecture de {self.settings.gyro_port} "
+                    f"à {self.settings.gyro_baud} bauds")
+            except Exception as exc:
+                self.gyro_reader = None
+                log(f"gyro : démarrage impossible ({exc})", verbose=True)
         mode = str(getattr(self.settings, "output_mode", "trackir") or "trackir").lower()
         if mode != "udp":
             # en mode UDP seul, MotionDeck (ou un autre outil) écrit le pont NPClient :
@@ -189,6 +207,11 @@ class Engine:
             self._joy.stop()
         except Exception:
             pass
+        if self.gyro_reader is not None:
+            try:
+                self.gyro_reader.stop()
+            except Exception:
+                pass
         self.sim.stop()
         self.camera.stop()
         self._writer_stop.set()
@@ -354,9 +377,23 @@ class Engine:
                         self._st_write_age.add(age * 1000.0)
                         self._lat_ema = (age * 1000.0 if self._lat_ema <= 0.0
                                          else self._lat_ema * 0.9 + age * 1000.0 * 0.1)
-                        speed = max(abs(vel.yaw), abs(vel.pitch), abs(vel.roll))
-                        if speed >= EXTRAPOLATION_MIN_SPEED:
-                            pose = extrapolate(pose, vel, age, EXTRAPOLATION_HORIZON)
+                        gyro_delta = None
+                        if self.gyro_reader is not None:
+                            gyro_delta = self.gyro_buf.delta_since(
+                                ts, min(now, ts + EXTRAPOLATION_MAX_AGE))
+                        if gyro_delta is not None:
+                            # #17 : prédiction gyro (intégration des °/s depuis la pose caméra)
+                            # pour les rotations ; translation : extrapolation bornée habituelle.
+                            h = min(age, EXTRAPOLATION_HORIZON)
+                            pose = Pose(pose.yaw + gyro_delta[0],
+                                        pose.pitch + gyro_delta[1],
+                                        pose.roll + gyro_delta[2],
+                                        pose.x + vel.x * h, pose.y + vel.y * h,
+                                        pose.z + vel.z * h)
+                        else:
+                            speed = max(abs(vel.yaw), abs(vel.pitch), abs(vel.roll))
+                            if speed >= EXTRAPOLATION_MIN_SPEED:
+                                pose = extrapolate(pose, vel, age, EXTRAPOLATION_HORIZON)
                     self.writer.write(pose, cam=(camw, camh))
             except Exception as exc:
                 with self._status_lock:
@@ -491,6 +528,12 @@ class Engine:
                     "latency_ms": float(self._lat_ema),
                     "pace_jitter_ms": float(self._pace_ema),
                     "infer_backend": str(getattr(self.landmarker, "backend", "") or ""),
+                    "gyro": {
+                        "enabled": self.gyro_reader is not None,
+                        "count": int(self.gyro_buf.count),
+                        "age_ms": round(self.gyro_buf.age(time.perf_counter()) * 1000.0, 1),
+                        "error": (self.gyro_reader.error if self.gyro_reader is not None else ""),
+                    },
                     "writer": getattr(self.writer, "name", "null"),
                 })
 

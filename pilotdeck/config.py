@@ -44,6 +44,9 @@ class Settings:
     infer_gpu: bool = False           # tente le delegate GPU MediaPipe (repli CPU automatique)
     physics_gain: float = 0.0         # effets physiques G/turbulence/buffet (0 = off, 1 = nominal)
     ground_gain: float = 0.0          # roulement piste + toucher (vibrations, 0 = off)
+    gyro_enabled: bool = False        # gyroscope USB série (#17) : prédiction haute fréquence
+    gyro_port: str = ""               # ex. "COM3"
+    gyro_baud: int = 115200
     curves: dict = field(default_factory=dict)   # {axe: [y@25%, y@50%, y@75%]} — vide = linéaire
     invert_yaw: bool = False
     invert_pitch: bool = False

@@ -3,6 +3,18 @@
 Le format suit [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) et
 [SemVer](https://semver.org/lang/fr/).
 
+## [0.16.0] — 2026-12-31
+
+### Ajouté (issue #17 — gyroscope USB)
+- `pilotdeck/gyro.py` : `parse_gyro_line` (`G yaw pitch roll` en °/s), `GyroBuffer`
+  (anneau 512, intégration trapèzes entre `ts` caméra et `now`, péremption 0,5 s),
+  `GyroReader` (thread pyserial, erreurs consignées).
+- Writer 120 Hz : delta gyro pour yaw/pitch/roll quand disponible (sinon extrapolation
+  linéaire inchangée) ; statut `gyro` ; `Settings.gyro_enabled/gyro_port/gyro_baud`.
+- `pyserial>=3.5` dans les dépendances ; firmware Arduino + MPU-6050 :
+  `scripts/gyro_firmware_arduino.ino`.
+- `tests/test_gyro.py` (5) → 108 tests.
+
 ## [0.15.0] — 2026-12-31
 
 ### Ajouté (issue #6 — roulement piste & toucher)
@@ -298,3 +310,4 @@ Première version utilisable.
 [0.13.0]: https://github.com/Asanio06/pilotdeck/releases/tag/v0.13.0
 [0.14.0]: https://github.com/Asanio06/pilotdeck/releases/tag/v0.14.0
 [0.15.0]: https://github.com/Asanio06/pilotdeck/releases/tag/v0.15.0
+[0.16.0]: https://github.com/Asanio06/pilotdeck/releases/tag/v0.16.0

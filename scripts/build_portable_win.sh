@@ -23,7 +23,7 @@ echo "== Wheels win_amd64 (cp312)"
 PYTHON="${PYTHON:-python3}"   # doit avoir pip (ex. PYTHON=/usr/bin/python3)
 "$PYTHON" -m pip download --dest "$WORK/wheels" \
   --platform win_amd64 --python-version 3.12 --implementation cp --abi cp312 \
-  --only-binary=:all: mediapipe PySide6-Essentials >/dev/null
+  --only-binary=:all: mediapipe PySide6-Essentials pyserial >/dev/null
 
 echo "== Assemblage"
 STAGE="$WORK/$NAME"

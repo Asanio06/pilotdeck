@@ -40,6 +40,12 @@ d'opentrack (licence ISC). Tout le traitement d'image reste sur votre PC.
 - **Bancs d'essai** : `PilotDeck-tools.exe --bench-infer 120` mesure l'inférence MediaPipe
   réelle (p50/p95, visage détecté, âge image) ; `--gpu` tente le delegate GPU (expérimental,
   repli CPU automatique) ; `scripts/bench_pipeline.py` compare les réglages de lissage.
+- **Effets physiques & sol (optionnels, SimConnect)** : inertie G/turbulence/buffet de
+  décrochage, roulement piste selon la surface (rugosité) et impulsion au toucher — deux
+  interrupteurs dans Réglages avancés, bornés à ±30 mm / ±3°.
+- **Gyroscope USB (optionnel)** : prédiction haute fréquence (100–1000 Hz) intégrée entre les
+  poses caméra (`gyro_enabled` + `gyro_port` dans `settings.json`, firmware Arduino/MPU-6050
+  fourni dans `scripts/`).
 - **Zéro cloud** : aucune donnée ne quitte la machine.
 
 ## Installation

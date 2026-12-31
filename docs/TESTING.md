@@ -2,7 +2,7 @@
 
 ## Automatisé (à chaque push, CI GitHub Actions)
 
-### Linux (`pytest`, 103 tests)
+### Linux (`pytest`, 108 tests)
 - `tests/test_core.py` : Pose, One-Euro, paramètres de fluidité, FSM de suivi,
   deadzone, limite douce, mapping, pipeline (auto-neutre, échelon, perte de visage,
   pause/reprise sans saut, recentrage, **vitesse estimée**, **extrapolation plafonnée**).
@@ -178,3 +178,11 @@
 - Manuel Windows : activer « Roulement piste & toucher » → au roulage la tête vibre d'autant
   plus que la surface est rugueuse (herbe/gravier vs béton), et un toucher franc donne une
   impulsion amortie ~0,3 s.
+
+## 0.16.0
+- `tests/test_gyro.py` : parsing `G yaw pitch roll` (invalides/NaN/absurde → None) ; intégration
+  à débit constant (90°/s × 0,1 s = 9,0°) ; trapèzes sur intervalle partiel (2,0°) ; données
+  insuffisantes ou périmées → None ; âge / clear.
+- Manuel Windows (avec un MPU-6050 flashé via `scripts/gyro_firmware_arduino.ino`) :
+  `settings.json` → `gyro_enabled: true`, `gyro_port: "COM3"` ; vérifier dans `pilotdeck.log`
+  « gyro : lecture de COM3 à 115200 bauds » et dans le statut `gyro.count` qui monte.

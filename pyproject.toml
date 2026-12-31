@@ -1,10 +1,10 @@
 [project]
 name = "pilotdeck"
-version = "0.15.0"
+version = "0.16.0"
 description = "Head tracking webcam pour Microsoft Flight Simulator 2020/2024"
 requires-python = ">=3.10"
 license = {text = "MIT"}
-dependencies = ["mediapipe>=1.5,<2", "numpy>=2.0", "PySide6-Essentials>=6.8"]
+dependencies = ["mediapipe>=1.5,<2", "numpy>=2.0", "PySide6-Essentials>=6.8", "pyserial>=3.5"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
