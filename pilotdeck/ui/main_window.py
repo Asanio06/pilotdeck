@@ -16,6 +16,7 @@ from PySide6.QtWidgets import (QApplication, QComboBox, QDialog, QFrame, QGridLa
 from .. import __version__
 from ..config import Settings
 from ..joystick import ButtonWatcher, format_binding, joy_count
+from ..profiles import PROFILE_FIELDS, snapshot as profile_snapshot
 from ..resources import bridge_source_dir, icon_path, model_path
 from .theme import COLORS, build_qss
 from .widgets import (CameraPreview, Card, GradientRoot, HeadDial, HotkeyRow, LogoMark,
@@ -337,6 +338,17 @@ class MainWindow(GradientRoot):
             self.adv_dialog.refresh()
         self.dial.deadzone_deg = float(s.deadzone_deg)
         self.dial.update()
+
+    def _reset_profile_fields(self) -> None:
+        """Remet les réglages de suivi aux valeurs d'usine (caméra, touches, Sim inchangés)."""
+        defaults = Settings()
+        for k in PROFILE_FIELDS:
+            setattr(self.settings, k, getattr(defaults, k))
+        title = str(getattr(self.settings, "active_aircraft", "") or "")
+        if title and isinstance(getattr(self.settings, "profiles", None), dict):
+            self.settings.profiles[title] = profile_snapshot(self.settings)
+        self._refresh_controls()
+        self._schedule_save()
 
     def _open_advanced(self) -> None:
         if self.adv_dialog is None:
@@ -813,6 +825,11 @@ class AdvancedDialog(QDialog):
         v.addWidget(ahint)
         v.addStretch(1)
         row = QHBoxLayout()
+        reset_btn = QPushButton("Réinitialiser les réglages")
+        reset_btn.setObjectName("link")
+        reset_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+        reset_btn.clicked.connect(win._reset_profile_fields)
+        row.addWidget(reset_btn)
         row.addStretch(1)
         btn = QPushButton("Fermer")
         btn.setObjectName("ghost")
@@ -958,6 +975,16 @@ def run_app() -> int:
 
     from ..app import Engine
     from ..hotkeys import HotkeyManager
+    from ..instance import acquire_single_instance
+
+    if not acquire_single_instance():
+        from PySide6.QtWidgets import QMessageBox
+
+        QMessageBox.warning(
+            None, "PilotDeck",
+            "PilotDeck est déjà lancé.\nFermez l'autre fenêtre avant de relancer "
+            "(deux instances écriraient dans la même mémoire partagée).")
+        return 0
 
     engine = Engine(settings, model_path(), bridge_source_dir())
     engine.start()

@@ -29,6 +29,8 @@ d'opentrack (licence ISC). Tout le traitement d'image reste sur votre PC.
 - **Expo** : courbe plus douce autour du centre, en complément de la sensibilité.
 - **Auto-pause hors cockpit (optionnel, SimConnect)** : le suivi se suspend dans les menus /
   carte du monde / vues externes et reprend dans le cockpit — chip « Sim » dans l'en-tête.
+- **Garde-fous** : instance unique (pas de double écriture TrackIR), journal d'erreurs
+  `error.log`, pont NPClient restauré à la fermeture, réinitialisation des réglages.
 - **Diagnostic intégré** : auto-test du modèle, du pipeline et du pont NPClient.
 - **Zéro cloud** : aucune donnée ne quitte la machine.
 

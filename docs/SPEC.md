@@ -1,4 +1,4 @@
-# Spécification — PilotDeck 0.5.0
+# Spécification — PilotDeck 0.5.1
 
 > Head tracking webcam pour Microsoft Flight Simulator 2020 / 2024.
 > Ce document fixe le périmètre de la version 0.2.0 (« première version utilisable »),
@@ -186,3 +186,13 @@ sans laisser de trace dans le registre à la fermeture.
 
 ### Limites / différé
 - Courbes multi-points par axe : reportées à une version ultérieure.
+
+
+---
+
+## 12. Ajouts 0.5.1 — garde-fous
+
+| ID | Exigence | Vérification |
+|---|---|---|
+| FR-44 | Une seule instance GUI à la fois : la seconde affiche un avertissement et quitte sans toucher au matériel | `tests/test_instance.py` ; recette Windows |
+| FR-45 | « Réinitialiser les réglages » restaure les `PROFILE_FIELDS` aux défauts (`Settings()`), met à jour le profil de l'avion actif et réaligne l'UI | script offscreen (`_reset_profile_fields`) |

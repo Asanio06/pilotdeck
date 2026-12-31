@@ -3,6 +3,15 @@
 Le format suit [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) et
 [SemVer](https://semver.org/lang/fr/).
 
+## [0.5.1] — 2026-12-31
+
+### Ajouté
+- **Instance unique** (`instance.py`) : mutex nommé Windows / `flock` POSIX — un deuxième
+  PilotDeck affiche un message et s'arrête au lieu d'écrire dans le même `FT_SharedMem`.
+- **« Réinitialiser les réglages »** (lien dans Réglages avancés) : remet les champs de suivi
+  aux valeurs d'usine (caméra, touches, Sim, profils des autres avions inchangés).
+- Test du verrou d'instance (`tests/test_instance.py`), 43 tests au total.
+
 ## [0.5.0] — 2026-12-31
 
 ### Ajouté
@@ -117,3 +126,4 @@ Première version utilisable.
 [0.3.0]: https://github.com/Asanio06/pilotdeck/releases/tag/v0.3.0
 [0.4.0]: https://github.com/Asanio06/pilotdeck/releases/tag/v0.4.0
 [0.5.0]: https://github.com/Asanio06/pilotdeck/releases/tag/v0.5.0
+[0.5.1]: https://github.com/Asanio06/pilotdeck/releases/tag/v0.5.1

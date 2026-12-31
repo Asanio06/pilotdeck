@@ -2,7 +2,7 @@
 
 ## Automatisé (à chaque push, CI GitHub Actions)
 
-### Linux (`pytest`, 42 tests)
+### Linux (`pytest`, 43 tests)
 - `tests/test_core.py` : Pose, One-Euro, paramètres de fluidité, FSM de suivi,
   deadzone, limite douce, mapping, pipeline (auto-neutre, échelon, perte de visage,
   pause/reprise sans saut, recentrage, **vitesse estimée**, **extrapolation plafonnée**).
@@ -88,3 +88,8 @@
   dans la fenêtre avancée → settings ; slider expo → setting.
 - Recette manuelle : créer un vol avec avion A, modifier les réglages, changer d'avion (B),
   vérifier que les réglages de A reviennent en repassant sur A ; lier un bouton manette.
+
+## 0.5.1
+- `tests/test_instance.py` : verrou d'instance unique (acquisition, refus du second, libération).
+- Script offscreen : `_reset_profile_fields` remet settings/sliders/toggles aux défauts et
+  réécrit le profil de l'avion actif.
