@@ -2,7 +2,7 @@
 
 ## Automatisé (à chaque push, CI GitHub Actions)
 
-### Linux (`pytest`, 126 tests)
+### Linux (`pytest`, 128 tests)
 - `tests/test_core.py` : Pose, One-Euro, paramètres de fluidité, FSM de suivi,
   deadzone, limite douce, mapping, pipeline (auto-neutre, échelon, perte de visage,
   pause/reprise sans saut, recentrage, **vitesse estimée**, **extrapolation plafonnée**).
@@ -258,3 +258,9 @@
 - Vérifications faites : `pytest` 126, `ruff` F821/F811/E9 propre, banc pipeline = chiffres
   0.17, `render_ui.py` hors écran OK, exe de la release `sha256sum -c` OK (`E301D058…`),
   portable : `__version__ = "0.25.0"` dans le zip (avant rebuild 0.25.1).
+
+## 0.26.0
+- `tests/test_engine_loop.py` (+2) : `_writer_loop` cadencé 120 Hz avec flux vivant (240 écritures
+  en 2 s, période médiane 8,33 ms, p95 8,37, max 16,69, `_st_pace` p50 0,01 / p95 0,05 /
+  p99 0,13 ms, pause → neutre) ; `_run` complet avec caméra/landmarker factices (tracking,
+  has_face, fps_proc, inference_ms, _st_infer.count, slot horodaté). → 128 tests.

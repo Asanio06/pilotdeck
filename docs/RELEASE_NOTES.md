@@ -1,21 +1,30 @@
-# PilotDeck v0.25.1 — revue finale : garde d'aperçu sécurisée + artefacts vérifiés
+# PilotDeck v0.26.0 — boucles temps réel vérifiées de bout en bout (sans matériel)
 
-## Correctif de sécurité (0.25.0)
-- La garde d'aperçu (`visibleRegion().isEmpty()` → on saute resize + QImage) pouvait, si le
-  gestionnaire de fenêtres ne rapporte pas l'occlusion correctement, sauter l'aperçu alors que
-  la fenêtre est **active** à l'écran. Désormais : `covered = (not isActiveWindow()) and
-  visibleRegion().isEmpty()` — fenêtre active → aperçu **jamais** sauté ; fenêtre inactive et
-  entièrement recouverte (sim au premier plan) → aperçu sauté, CPU/GIL au tracking.
+## Ce qui manquait à la couverture
+Les boucles réellement critiques pour la fluidité — `Engine._writer_loop` (sortie 120 Hz) et
+`Engine._run` (caméra → inférence → pipeline → slot) — n'étaient exercées par **aucun test**
+(elles ne tournaient qu'avec le matériel). Cette version ajoute `tests/test_engine_loop.py`,
+deux tests d'intégration qui les font tourner pour de vrai (1 s chacune) avec des acteurs
+factices.
 
-## Vérifications faites sur la 0.25.0 (toutes OK)
-- `pytest` : **126 tests** verts (Linux) ; `ruff` F821/F811/E9 : propre.
-- Banc pipeline : défaut inchangé 0.17 — σ repos 0,044 / 0,036 / 0,030 / 0,024° ; échelon
-  17/117 ms ; sinus +50 ms ; 0 rejet ; glitch 45° tenu.
-- Rendu UI hors écran (`scripts/render_ui.py`) : fenêtre + assistant rendus sans erreur.
-- **Artefact exe** : téléchargé depuis la release, `sha256sum -c SHA256SUMS.txt` → **OK**
-  (`E301D058…`, 183 116 621 o) ; `selftest.json` = 19/19.
-- **Portable** : 6 442 entrées, `pilotdeck/__init__.py` = `__version__ = "0.25.0"` à l'intérieur.
-- Docs cohérentes : SPEC jusqu'à FR-142 (0.25.0), TESTING 126, CHANGELOG 0.25.0, liens tags.
+## Test 1 — `_writer_loop` cadencé à 120 Hz avec un flux vivant
+Caméra/slot factices alimentés à ~60 Hz (lacet 60 °/s, timestamps réels), writer de capture :
+- **240 écritures en 2,0 s = 120,0 Hz** (mesure locale) ; période médiane **8,33 ms**,
+  p95 **8,37 ms**, max **16,69 ms** (un unique double-tick en 2 s) ;
+- écart de cadence instrumenté `_st_pace` : **p50 0,01 ms · p95 0,05 ms · p99 0,13 ms** ;
+- l'âge slot→écriture est mesuré à chaque tick (`_st_write_age.count` > 50) ;
+- la pose écrite suit le flux (lacet croissant) ;
+- slot `paused=True` → la boucle écrit des poses **neutres** (0).
+
+## Test 2 — `_run` chaîne complète caméra → inférence → pipeline → slot
+Caméra factice (image 640×360 à ~60 Hz), landmarker factice (`detect` → pose yaw 5°, pitch 1°,
+1 ms), 0,8 s de fonctionnement :
+- statut publié : `state == "tracking"`, `has_face == True`, `fps_proc > 10`, `inference_ms > 0` ;
+- `_st_infer.count ≥ 5` (images réellement traitées) ; slot horodaté rempli ;
+- pose finale bornée (|yaw| < 90°, |pitch| < 60°).
+
+Aucun défaut trouvé dans les boucles : les vérifications passent tel quel (rien d'autre modifié).
 
 ## Tests
-- 126 tests inchangés, auto-test 15/15 source, 19/19 gelé.
+- `tests/test_engine_loop.py` (+2) → **128 tests** ; `ruff` F821/F811/E9 propre ;
+  auto-test 15/15 source, 19/19 gelé.

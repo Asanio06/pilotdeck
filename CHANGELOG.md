@@ -3,6 +3,17 @@
 Le format suit [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) et
 [SemVer](https://semver.org/lang/fr/).
 
+## [0.26.0] — 2026-12-31
+
+### Ajouté (vérification des boucles temps réel)
+- `tests/test_engine_loop.py` (+2, aucun matériel) :
+  - `_writer_loop` avec flux vivant : 240 écritures/2 s = **120,0 Hz**, période médiane
+    **8,33 ms** (p95 8,37, max 16,69), écart `_st_pace` p50 0,01 / p95 0,05 / p99 0,13 ms,
+    âges mesurés, pose suivant le flux, pause → neutre.
+  - `_run` caméra+landmarker factices : état `tracking`, `has_face`, `fps_proc` > 10,
+    `inference_ms` > 0, `_st_infer.count ≥ 5`, slot horodaté, pose bornée.
+- Aucun défaut trouvé dans les boucles ; 128 tests.
+
 ## [0.25.1] — 2026-12-31
 
 ### Revue finale (« vérifie encore »)
@@ -430,3 +441,4 @@ Première version utilisable.
 [0.24.0]: https://github.com/Asanio06/pilotdeck/releases/tag/v0.24.0
 [0.25.0]: https://github.com/Asanio06/pilotdeck/releases/tag/v0.25.0
 [0.25.1]: https://github.com/Asanio06/pilotdeck/releases/tag/v0.25.1
+[0.26.0]: https://github.com/Asanio06/pilotdeck/releases/tag/v0.26.0
