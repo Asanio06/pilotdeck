@@ -36,7 +36,7 @@ class Settings:
     deadzone_deg: float = 0.4        # zone morte radiale soustractive (0,4° ≈ 1° de vue à gain 2,6)
     sensitivity: float = 2.6         # gain yaw (pitch = 0.8x)
     amplitude: float = 1.0           # multiplicateur de débattement global (tous les axes)
-    still_hold: bool = True          # verrouillage au repos : zéro tremblement quand la tête s'arrête
+    still_hold: bool = False         # lissage renforcé au repos « doux » (opt-in, défaut OFF)
 
     # avancés
     roll_gain: float = 0.8
@@ -81,7 +81,7 @@ class Settings:
     # divers
     wizard_done: bool = False
     neutral: list[float] | None = None
-    schema: int = 1                  # version du format (migrations)
+    schema: int = 2                  # version du format (migrations)
 
     # hook NPClient (mémoire de restauration)
     hook_previous: str | None = None
@@ -132,6 +132,11 @@ class Settings:
                     except (TypeError, ValueError):
                         pass
             s.schema = 1
+        # migration 2 (0.22) : le verrouillage au repos « sec » activé par défaut en 0.19–0.21
+        # était jugé non naturel (la vue semblait se figer) → désactivé par défaut, variante douce
+        if int(getattr(s, "schema", 0) or 0) < 2:
+            s.still_hold = False
+            s.schema = 2
         return s
 
 

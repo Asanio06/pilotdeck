@@ -1,4 +1,4 @@
-# Spécification — PilotDeck 0.21.0
+# Spécification — PilotDeck 0.22.0
 
 > Head tracking webcam pour Microsoft Flight Simulator 2020 / 2024.
 > Ce document fixe le périmètre de la version 0.2.0 (« première version utilisable »),
@@ -421,3 +421,14 @@ sans effet (15,4 ms) → ROI crop abandonné, piste GPU retenue.
 | FR-124 | `CurveCanvas` : 5 points réglables en y (x = 1/6 … 5/6) ; grille + étiquettes 0/17/33/50/67/83/100 ; glisser émet 5 valeurs | capture hors écran + inspection |
 | FR-125 | `normalize_curve` accepte 3 (legacy, grille 25/50/75 %, évaluation strictement inchangée) ou 5 points (grille `CURVE_X5`) ; 4 refusé ; `IDENTITY5` = identité | `tests/test_curves.py` |
 | FR-126 | Éditeur : courbe 3 points rééchantillonnée sur la grille 5 points à l'affichage ; identité à ±0,01 retire l'axe ; « Réinitialiser cet axe » remet `IDENTITY5` | script UI hors écran |
+
+---
+
+## 32. Correctif 0.22.0 — gel au repos désactivé par défaut, variante douce optionnelle
+
+| ID | Exigence | Vérification |
+|---|---|---|
+| FR-127 | `Settings.still_hold = False` par défaut ; pipeline = One-Euro seul quand désactivé (bench = chiffres 0.17 : σ 0,044/0,036/0,030/0,024°, t90 83/117/167/267 ms) | `bench_pipeline.py` ; `test_default_is_disabled` |
+| FR-128 | Migration `schema` 2 : `still_hold: true` en schema < 2 → `false` une fois ; `still_hold: true` en schema 2 conservé | `test_still_hold_disabled_by_migration_then_respected` |
+| FR-129 | `StillHold` doux (opt-in) : en veille suivi τ 0,30 s (bruit amorti σ 0,089 → 0,035° à 15°, pas de gel strict), convergence continue, reprise > 4 °/s = suivi exact immédiat (aucun saut), translations intactes | `tests/test_hold.py` |
+| FR-130 | Libellé « Lissage renforcé au repos (doux) » (défaut OFF), journal `lissage renforcé au repos : activé (doux)/désactivé` | revue `AdvancedDialog` / `_on_still_hold` |

@@ -1,4 +1,4 @@
-"""Verrouillage au repos (StillHold) — anti-tremble (#20)."""
+"""Veille douce au repos (StillHold, variante douce 0.22) — amortit sans geler."""
 
 import random
 
@@ -6,65 +6,71 @@ from pilotdeck.core.hold import HoldParams, StillHold
 from pilotdeck.core.pose import Pose
 
 DT = 1 / 60
+ON = HoldParams(enabled=True)
 
 
-def test_noise_is_frozen_after_dwell():
-    h = StillHold(HoldParams())
+def test_default_is_disabled():
+    h = StillHold()                                  # HoldParams(): enabled=False
+    assert h.p.enabled is False
+    for i in range(60):
+        o = h.apply(Pose(yaw=0.03 * (i % 2)), DT)
+    assert o.yaw in (0.0, 0.03)                      # aucun traitement
+    assert not h.locked
+
+
+def test_rest_noise_is_damped_not_frozen():
+    h = StillHold(ON)
     rng = random.Random(1)
     outs = []
-    for _ in range(90):
-        p = Pose(yaw=10.0 + rng.uniform(-0.02, 0.02), pitch=rng.uniform(-0.02, 0.02),
-                 roll=rng.uniform(-0.02, 0.02))
+    for _ in range(180):
+        p = Pose(yaw=10.0 + rng.uniform(-0.02, 0.02),
+                 pitch=rng.uniform(-0.02, 0.02), roll=rng.uniform(-0.02, 0.02))
         outs.append(h.apply(p, DT))
     assert h.locked
-    tail = outs[-30:]
-    assert all(o == tail[0] for o in tail)          # rotations strictement constantes
+    tail = [o.yaw for o in outs[-90:]]
+    assert max(tail) - min(tail) < 0.012            # bruit ÷ ~4 par rapport à l'entrée (±0,02)
+    # doux : la sortie n'est pas figée strictement (elle converge vers l'entrée)
+    assert any(abs(b - a) > 1e-9 for a, b in zip(tail, tail[1:]))
+    # les translations ne sont jamais amorties
+    assert outs[-1].x == 0.0
 
 
 def test_fast_motion_follows_without_latency():
-    h = StillHold(HoldParams())
-    for i in range(20):
+    h = StillHold(ON)
+    for i in range(1, 30):
         yaw = 300.0 * i * DT
         o = h.apply(Pose(yaw=yaw), DT)
-        assert abs(o.yaw - yaw) < 1e-9               # aucune latence ajoutée
+        assert abs(o.yaw - yaw) < 1e-9               # suivi exact en mouvement
         assert not h.locked
 
 
-def test_locks_after_motion_stops():
-    h = StillHold(HoldParams())
-    for i in range(30):
+def test_settles_smoothly_after_stop():
+    h = StillHold(ON)
+    for i in range(1, 31):                           # montée à 200°/s jusqu'à 100° (0,5 s)
         h.apply(Pose(yaw=200.0 * i * DT), DT)
-    outs = [h.apply(Pose(yaw=60.0), DT) for _ in range(40)]
-    assert h.locked
-    assert all(abs(o.yaw - 60.0) < 1e-9 for o in outs)
-    assert outs[-1] == outs[-2]
-
-
-def test_slow_drift_under_break_then_release():
-    h = StillHold(HoldParams())
-    for _ in range(30):
-        h.apply(Pose(), DT)
-    assert h.locked
-    # dérive très lente : 0,05°/trame = 3 °/s (< 4 °/s) → reste verrouillé tant que |écart| ≤ 0,5°
+    rng = random.Random(3)
     outs = []
-    for _ in range(8):
-        outs.append(h.apply(Pose(yaw=0.05 * (len(outs) + 1)), DT))
+    for _ in range(180):                             # arrêt à 100° + bruit de repos ±0,03°
+        outs.append(h.apply(Pose(yaw=100.0 + rng.uniform(-0.03, 0.03)), DT))
     assert h.locked
-    assert all(o.yaw == 0.0 for o in outs)
-    # la dérive cumulée dépasse 0,5° → libération et suivi immédiat
-    o = h.apply(Pose(yaw=0.55), DT)
-    assert not h.locked
-    assert abs(o.yaw - 0.55) < 1e-9
+    tail = [o.yaw for o in outs[-90:]]
+    assert abs(sum(tail) / len(tail) - 100.0) < 0.05   # converge vers la position d'arrêt
+    assert max(tail) - min(tail) < 0.012               # bruit amorti d'un facteur ~4
+    steps = [abs(b.yaw - a.yaw) for a, b in zip(outs, outs[1:])]
+    assert max(steps) < 1.5                            # aucun saut
 
 
-def test_deliberate_small_move_releases_immediately():
-    h = StillHold(HoldParams())
-    for _ in range(30):
+def test_resume_is_smooth_and_immediate():
+    h = StillHold(ON)
+    for _ in range(60):
         h.apply(Pose(), DT)
     assert h.locked
-    o = h.apply(Pose(yaw=0.8), DT)                    # bond de 0,8° > seuil de rupture
-    assert not h.locked
-    assert abs(o.yaw - 0.8) < 1e-9
+    for i in range(1, 30):
+        pose = Pose(yaw=200.0 * i * DT)
+        o = h.apply(pose, DT)
+        # suivi exact dès la reprise : le pas est celui du mouvement (3,33°/trame), pas plus
+        assert abs(o.yaw - pose.yaw) < 1e-9
+        assert not h.locked
 
 
 def test_disabled_passthrough():
@@ -74,11 +80,10 @@ def test_disabled_passthrough():
     assert o.yaw == 0.1 and not h.locked
 
 
-def test_translations_never_frozen():
-    h = StillHold(HoldParams())
+def test_translations_never_damped():
+    h = StillHold(ON)
     for i in range(40):
         h.apply(Pose(yaw=0.0, x=0.5 * i), DT)
     o = h.apply(Pose(yaw=0.0, x=123.0), DT)
+    assert o.x == 123.0                              # translation intacte
     assert h.locked
-    assert o.x == 123.0                              # la translation passe toujours
-    assert o.yaw == 0.0

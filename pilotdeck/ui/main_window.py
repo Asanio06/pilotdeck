@@ -295,7 +295,7 @@ class MainWindow(GradientRoot):
         self._schedule_save()
         try:
             from ..log import log
-            log(f"verrouillage au repos : {'activé' if checked else 'désactivé'}")
+            log(f"lissage renforcé au repos : {'activé (doux)' if checked else 'désactivé'}")
         except Exception:
             pass
 
@@ -1029,12 +1029,13 @@ class AdvancedDialog(QDialog):
             hint="Multiplie le débattement de tous les axes (coins du poste : 1,4–2,0 en A320)")
         self.sl_amp.valueChanged.connect(win._on_amplitude)
         v.addWidget(self.sl_amp)
-        self.tgl_hold = ToggleCell("Verrouillage au repos (anti-tremble)",
-                                   bool(getattr(s, "still_hold", True)))
+        self.tgl_hold = ToggleCell("Lissage renforcé au repos (doux)",
+                                   bool(getattr(s, "still_hold", False)))
         self.tgl_hold.setToolTip(
-            "Quand la tête s'arrête (vitesse < 1,5 °/s pendant 0,12 s), la pose est gelée "
-            "exactement : plus de tremblement ni de micro-mouvements. Un mouvement volontaire "
-            "(> 1,2° d'écart) libère immédiatement, sans latence.")
+            "Option (désactivée par défaut, comportement d'origine) : quand la tête s'arrête, "
+            "la sortie suit avec un lissage très doux (τ 0,30 s) au lieu du seul One-Euro — le "
+            "tremblement résiduel devient invisible, sans gel ni à-coup ; le mouvement reste "
+            "immédiat dès qu'on repart (rattrapage doux 0,04 s).")
         self.tgl_hold.toggled.connect(win._on_still_hold)
         v.addWidget(self.tgl_hold)
         self.tgl_autopause = ToggleCell("Pause auto hors cockpit",
@@ -1146,7 +1147,7 @@ class AdvancedDialog(QDialog):
         self.sl_expo.set_value(s.expo * 100.0)
         self.sl_amp.set_value(float(getattr(s, "amplitude", 1.0) or 1.0))
         self.tgl_hold.switch.blockSignals(True)
-        self.tgl_hold.switch.setChecked(bool(getattr(s, "still_hold", True)))
+        self.tgl_hold.switch.setChecked(bool(getattr(s, "still_hold", False)))
         self.tgl_hold.switch.blockSignals(False)
         for key, cell in self.toggles.items():
             cell.switch.blockSignals(True)

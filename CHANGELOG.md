@@ -3,6 +3,18 @@
 Le format suit [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) et
 [SemVer](https://semver.org/lang/fr/).
 
+## [0.22.0] — 2026-12-31
+
+### Corrigé (fluidité : le gel au repos était activé par défaut)
+- `Settings.still_hold` **désactivé par défaut** → pipeline = One-Euro seul (0.17) : bench
+  σ repos 0,044/0,036/0,030/0,024°, échelon 17/117 ms, sinus +50 ms.
+- Migration `schema` 2 : un `still_hold: true` hérité des défauts 0.19–0.21 est remis à `false`
+  une fois ; choix explicite en schema 2 conservé.
+- `StillHold` réécrit en **veille douce** (opt-in) : suivi τ 0,30 s au repos (σ 0,089 → 0,035°
+  à 15°, p2p 0,51 → 0,18°), convergence continue, reprise immédiate sans saut, translations
+  intactes ; libellé « Lissage renforcé au repos (doux) ».
+- `tests/test_hold.py` réécrit + test migration → 122 tests.
+
 ## [0.21.0] — 2026-12-31
 
 ### Ajouté (courbes par axe : 5 points)
@@ -371,3 +383,4 @@ Première version utilisable.
 [0.19.0]: https://github.com/Asanio06/pilotdeck/releases/tag/v0.19.0
 [0.20.0]: https://github.com/Asanio06/pilotdeck/releases/tag/v0.20.0
 [0.21.0]: https://github.com/Asanio06/pilotdeck/releases/tag/v0.21.0
+[0.22.0]: https://github.com/Asanio06/pilotdeck/releases/tag/v0.22.0

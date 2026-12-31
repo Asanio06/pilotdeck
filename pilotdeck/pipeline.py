@@ -30,7 +30,7 @@ class Pipeline:
         self.smoother = PoseSmoother(float(settings.smoothing))
         # verrouillage au repos : gèle la sortie quand la tête ne bouge plus (anti-tremble)
         self.hold = StillHold(HoldParams(
-            enabled=bool(getattr(settings, "still_hold", True))))
+            enabled=bool(getattr(settings, "still_hold", False))))
         self.fsm = TrackingFSM()
         self.neutral: Pose | None = (
             Pose.from_seq(settings.neutral) if getattr(settings, "neutral", None) else None
@@ -77,7 +77,7 @@ class Pipeline:
         self.settings = settings
         self.smoother.set_smoothing(float(settings.smoothing))
         was = self.hold.p.enabled
-        self.hold.p.enabled = bool(getattr(settings, "still_hold", True))
+        self.hold.p.enabled = bool(getattr(settings, "still_hold", False))
         if was != self.hold.p.enabled:
             self.hold.reset()
 

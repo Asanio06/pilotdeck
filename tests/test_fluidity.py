@@ -65,15 +65,27 @@ def test_deadzone_migration_only_touches_old_default(tmp_path):
     path = tmp_path / "settings.json"
     path.write_text(json.dumps({"deadzone_deg": 1.5, "smoothing": 40.0}), encoding="utf-8")
     s = Settings.load(path)
-    assert s.deadzone_deg == pytest.approx(0.4) and s.schema == 1
+    assert s.deadzone_deg == pytest.approx(0.4) and s.schema == 2
 
     path.write_text(json.dumps({"deadzone_deg": 2.2}), encoding="utf-8")
     s2 = Settings.load(path)
-    assert s2.deadzone_deg == pytest.approx(2.2) and s2.schema == 1
+    assert s2.deadzone_deg == pytest.approx(2.2) and s2.schema == 2
 
     path.write_text(json.dumps({"deadzone_deg": 1.5, "schema": 1}), encoding="utf-8")
     s3 = Settings.load(path)
     assert s3.deadzone_deg == pytest.approx(1.5)      # déjà migré : on n'y touche plus
+    assert s3.schema == 2 and s3.still_hold is False
+
+
+def test_still_hold_disabled_by_migration_then_respected(tmp_path):
+    path = tmp_path / "settings.json"
+    path.write_text(json.dumps({"schema": 1, "still_hold": True}), encoding="utf-8")
+    s = Settings.load(path)
+    assert s.still_hold is False and s.schema == 2     # défaut 0.19–0.21 réinitialisé
+
+    path.write_text(json.dumps({"schema": 2, "still_hold": True}), encoding="utf-8")
+    s2 = Settings.load(path)
+    assert s2.still_hold is True                       # choix explicite en schema 2 conservé
 
 
 def test_deadzone_migration_updates_aircraft_profiles(tmp_path):
