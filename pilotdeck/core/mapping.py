@@ -89,23 +89,38 @@ def apply_expo(value: float, expo: float) -> float:
     return (1.0 - k) * x + k * x * x * x
 
 
-CURVE_X = (0.0, 0.25, 0.5, 0.75, 1.0)
+CURVE_X = (0.0, 0.25, 0.5, 0.75, 1.0)                 # grille historique 3 points (compat)
+# Grille 5 points : x intérieurs à 1/6, 2/6, 3/6, 4/6, 5/6 (≈ 17, 33, 50, 67, 83 %)
+CURVE_X5 = (0.0, 1.0 / 6.0, 2.0 / 6.0, 3.0 / 6.0, 4.0 / 6.0, 5.0 / 6.0, 1.0)
+IDENTITY3 = (0.25, 0.5, 0.75)
+IDENTITY5 = (1.0 / 6.0, 2.0 / 6.0, 3.0 / 6.0, 4.0 / 6.0, 5.0 / 6.0)
 
 
 def normalize_curve(points):
-    """3 valeurs y (x = 0,25 / 0,5 / 0,75) bornées [0,1] ; None si absentes/invalides."""
-    if not isinstance(points, (list, tuple)) or len(points) < 3:
+    """3 (historique) ou 5 valeurs y bornées [0,1] ; None si absentes/invalides.
+
+    Les courbes à 3 points restent évaluées sur la grille 0/25/50/75/100 % (compatibilité
+    stricte avec les réglages existants) ; les nouvelles courbes à 5 points utilisent la
+    grille 1/6 … 5/6.
+    """
+    if not isinstance(points, (list, tuple)):
         return None
     try:
-        return tuple(max(0.0, min(1.0, float(v))) for v in points[:3])
+        vals = [max(0.0, min(1.0, float(v))) for v in points]
     except (TypeError, ValueError):
         return None
+    if len(vals) == 3:
+        return tuple(vals)
+    if len(vals) >= 5:
+        return tuple(vals[:5])
+    return None
 
 
 def apply_curve(value_norm: float, curve) -> float:
-    """Courbe de réponse par morceaux : f(0)=0, f(1)=1, 3 points réglables entre les deux.
+    """Courbe de réponse par morceaux : f(0)=0, f(1)=1, points réglables entre les deux.
 
     ``value_norm`` ∈ [-1, 1] (signe conservé, interpolation sur |x|).
+    Accepte 3 points (grille 25/50/75 %) ou 5 points (grille 1/6 … 5/6).
     """
     pts = normalize_curve(curve)
     if pts is None:
@@ -114,9 +129,11 @@ def apply_curve(value_norm: float, curve) -> float:
     sign = -1.0 if x < 0 else 1.0
     ax = abs(x)
     ys = (0.0,) + pts + (1.0,)
-    for i in range(4):
-        x0, x1 = CURVE_X[i], CURVE_X[i + 1]
-        if ax <= x1 or i == 3:
+    xs = CURVE_X if len(pts) == 3 else CURVE_X5
+    n = len(pts) + 1                      # nombre de segments
+    for i in range(n):
+        x0, x1 = xs[i], xs[i + 1]
+        if ax <= x1 or i == n - 1:
             t = (ax - x0) / (x1 - x0) if x1 > x0 else 0.0
             return sign * (ys[i] + (ys[i + 1] - ys[i]) * t)
     return value_norm
@@ -169,4 +186,5 @@ def map_pose(rel: Pose, p: MapParams) -> Pose:
 
 
 __all__ = ["MapParams", "apply_deadzone", "apply_expo", "apply_curve", "normalize_curve",
-           "soft_limit", "map_axis", "map_pose", "CURVE_X"]
+           "soft_limit", "map_axis", "map_pose", "CURVE_X", "CURVE_X5", "IDENTITY3",
+           "IDENTITY5"]

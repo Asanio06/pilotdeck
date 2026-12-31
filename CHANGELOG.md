@@ -3,6 +3,17 @@
 Le format suit [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) et
 [SemVer](https://semver.org/lang/fr/).
 
+## [0.21.0] — 2026-12-31
+
+### Ajouté (courbes par axe : 5 points)
+- `CurveCanvas` : 5 points de contrôle (x = 1/6 … 5/6, soit 17/33/50/67/83 % de la plage),
+  grille et étiquettes alignées ; glisser → 5 valeurs stockées ; identité (tolérance 0,01) retire
+  la courbe.
+- `mapping.py` : `CURVE_X5`, `IDENTITY5`, `IDENTITY3` ; `normalize_curve` accepte 3 (legacy,
+  grille 25/50/75 %, évaluation inchangée) ou 5 valeurs (grille 1/6…5/6) ; 4 → refusé.
+- Éditeur : courbe 3 points rééchantillonnée à l'affichage, enregistrée en 5 points au prochain
+  glisser. `tests/test_curves.py` +2 → 121 tests.
+
 ## [0.20.0] — 2026-12-31
 
 ### Corrigé (courbes par axe inutilisables au-delà de ~20 % de la course)
@@ -359,3 +370,4 @@ Première version utilisable.
 [0.18.0]: https://github.com/Asanio06/pilotdeck/releases/tag/v0.18.0
 [0.19.0]: https://github.com/Asanio06/pilotdeck/releases/tag/v0.19.0
 [0.20.0]: https://github.com/Asanio06/pilotdeck/releases/tag/v0.20.0
+[0.21.0]: https://github.com/Asanio06/pilotdeck/releases/tag/v0.21.0

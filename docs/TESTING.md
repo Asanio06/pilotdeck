@@ -2,7 +2,7 @@
 
 ## Automatisé (à chaque push, CI GitHub Actions)
 
-### Linux (`pytest`, 119 tests)
+### Linux (`pytest`, 121 tests)
 - `tests/test_core.py` : Pose, One-Euro, paramètres de fluidité, FSM de suivi,
   deadzone, limite douce, mapping, pipeline (auto-neutre, échelon, perte de visage,
   pause/reprise sans saut, recentrage, **vitesse estimée**, **extrapolation plafonnée**).
@@ -213,3 +213,11 @@
   continuité linéaire au-delà de la plage (25°/50°/70°/±70°).
 - Manuel Windows : éditeur de courbes → un point à 25 % correspond à 12,5° de lacet de tête
   (50 % à 25°, 75 % à 37,5°).
+
+## 0.21.0
+- `tests/test_curves.py` +2 : identité 5 points (1/6…5/6), points de grille, interpolation,
+  symétrie, 4 valeurs refusées ; courbe 3 points legacy inchangée sur 25/50/75 %.
+- Hors écran : 5 points par défaut, glisser stocke 5 valeurs, identité arrondie retirée,
+  legacy 3 pts rééchantillonnée, capture `/tmp/curves5.png` relue (5 pastilles + étiquettes).
+- Manuel Windows : ouvrir l'éditeur → 5 pastilles à 17/33/50/67/83 % ; glisser un point →
+  recharger l'éditeur → la forme est conservée.

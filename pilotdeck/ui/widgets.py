@@ -12,6 +12,7 @@ from PySide6.QtWidgets import (QAbstractButton, QFrame, QHBoxLayout, QLabel, QPu
                                QSizePolicy, QSlider, QVBoxLayout, QWidget)
 
 from .theme import COLORS
+from ..core.mapping import IDENTITY5, apply_curve as _apply_curve
 
 _WEIGHTS = {
     400: QFont.Weight.Normal,
@@ -491,25 +492,31 @@ class CameraPreview(QWidget):
 
 
 class CurveCanvas(QWidget):
-    """Éditeur de courbe de réponse : 3 points réglables en y (x = 0,25 / 0,5 / 0,75)."""
+    """Éditeur de courbe de réponse : 5 points réglables en y (x = 1/6 … 5/6)."""
 
     changed = Signal(list)
+    _DEFAULT = [float(v) for v in IDENTITY5]
 
     def __init__(self, parent=None):
         super().__init__(parent)
         self.setMinimumSize(320, 300)
         self.setCursor(Qt.CursorShape.CrossCursor)
-        self._pts = [0.25, 0.5, 0.75]
+        self._pts = list(self._DEFAULT)
         self._drag = -1
 
     # --- API
     def set_points(self, pts) -> None:
+        """Accepte 5 points (nouvelle grille) ou 3 points (ancienne grille, rééchantillonnée)."""
         vals: list[float] = []
         try:
-            vals = [max(0.0, min(1.0, float(v))) for v in (pts or [])][:3]
+            raw = [max(0.0, min(1.0, float(v))) for v in (pts or [])]
         except (TypeError, ValueError):
-            vals = []
-        self._pts = vals if len(vals) == 3 else [0.25, 0.5, 0.75]
+            raw = []
+        if len(raw) == 5:
+            vals = raw
+        elif len(raw) == 3:
+            vals = [float(_apply_curve(x, raw)) for x in IDENTITY5]
+        self._pts = vals if len(vals) == 5 else list(self._DEFAULT)
         self.update()
 
     def points(self) -> list:
@@ -532,7 +539,7 @@ class CurveCanvas(QWidget):
     def _nearest(self, pos) -> int:
         best = 26.0
         idx = -1
-        for i, x in enumerate((0.25, 0.5, 0.75)):
+        for i, x in enumerate(IDENTITY5):
             p = self._to_px(x, self._pts[i])
             d = math.hypot(p.x() - pos.x(), p.y() - pos.y())
             if d <= best:
@@ -550,7 +557,7 @@ class CurveCanvas(QWidget):
         p.drawRoundedRect(frame, 12, 12)
         # grille
         p.setPen(QPen(QColor("#EBE4D5"), 1.0))
-        for t in (0.25, 0.5, 0.75):
+        for t in IDENTITY5:
             p.drawLine(self._to_px(t, 0), self._to_px(t, 1))
             p.drawLine(self._to_px(0, t), self._to_px(1, t))
         # cadre + diagonale de référence
@@ -560,8 +567,7 @@ class CurveCanvas(QWidget):
         p.setPen(QPen(QColor(COLORS["FAINT"]), 1.2, Qt.PenStyle.DashLine))
         p.drawLine(self._to_px(0, 0), self._to_px(1, 1))
         # courbe
-        pts = [(0.0, 0.0), (0.25, self._pts[0]), (0.5, self._pts[1]),
-               (0.75, self._pts[2]), (1.0, 1.0)]
+        pts = [(0.0, 0.0)] + [(x, y) for x, y in zip(IDENTITY5, self._pts)] + [(1.0, 1.0)]
         path = QPainterPath(self._to_px(*pts[0]))
         for x, y in pts[1:]:
             path.lineTo(self._to_px(x, y))
@@ -569,7 +575,7 @@ class CurveCanvas(QWidget):
         p.setPen(QPen(QColor(COLORS["ACCENT"]), 2.6))
         p.drawPath(path)
         # points de contrôle
-        for i, x in enumerate((0.25, 0.5, 0.75)):
+        for i, x in enumerate(IDENTITY5):
             c = self._to_px(x, self._pts[i])
             p.setBrush(QColor("#FFFFFF"))
             p.setPen(QPen(QColor(COLORS["ACCENT"]), 2.0))
@@ -580,10 +586,12 @@ class CurveCanvas(QWidget):
         # repères
         p.setPen(QColor(COLORS["FAINT"]))
         p.setFont(make_font(9, 600))
-        for t, lab in ((0, "0"), (0.25, "25"), (0.5, "50"), (0.75, "75"), (1, "100 %")):
+        for t, lab in ((0, "0"), (1 / 6, "17"), (2 / 6, "33"), (0.5, "50"), (4 / 6, "67"),
+                       (5 / 6, "83"), (1, "100")):
             pt = self._to_px(t, 0)
             p.drawText(QRectF(pt.x() - 22, r.bottom() + 6, 44, 14),
                        Qt.AlignmentFlag.AlignCenter, lab)
+        for t in (0.0, 0.25, 0.5, 0.75, 1.0):
             pt = self._to_px(0, t)
             p.drawText(QRectF(0, pt.y() - 7, 20, 14), Qt.AlignmentFlag.AlignRight |
                        Qt.AlignmentFlag.AlignVCenter, str(int(t * 100)))

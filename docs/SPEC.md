@@ -1,4 +1,4 @@
-# Spécification — PilotDeck 0.20.0
+# Spécification — PilotDeck 0.21.0
 
 > Head tracking webcam pour Microsoft Flight Simulator 2020 / 2024.
 > Ce document fixe le périmètre de la version 0.2.0 (« première version utilisable »),
@@ -411,3 +411,13 @@ sans effet (15,4 ms) → ROI crop abandonné, piste GPU retenue.
 | FR-121 | Courbe par axe normalisée sur une plage **tête** : `curve_yaw_span=50°`, `curve_pitch_span=35°`, `curve_roll_span=30°`, `curve_trans_span=80 mm` (au lieu de ±limit 160/85/45/250) | `test_map_pose_uses_per_axis_curve` |
 | FR-122 | Au-delà de la plage : continuité linéaire pente 1 (pas de plafond à span) ; symétrique | `test_curve_span_domain_and_linear_continuity` |
 | FR-123 | Libellé de l'éditeur de courbes mis à jour (« Plage : 0–50° de lacet … au-delà, réponse linéaire ») | revue `CurveEditorDialog` |
+
+---
+
+## 31. Ajouts 0.21.0 — courbes par axe à 5 points
+
+| ID | Exigence | Vérification |
+|---|---|---|
+| FR-124 | `CurveCanvas` : 5 points réglables en y (x = 1/6 … 5/6) ; grille + étiquettes 0/17/33/50/67/83/100 ; glisser émet 5 valeurs | capture hors écran + inspection |
+| FR-125 | `normalize_curve` accepte 3 (legacy, grille 25/50/75 %, évaluation strictement inchangée) ou 5 points (grille `CURVE_X5`) ; 4 refusé ; `IDENTITY5` = identité | `tests/test_curves.py` |
+| FR-126 | Éditeur : courbe 3 points rééchantillonnée sur la grille 5 points à l'affichage ; identité à ±0,01 retire l'axe ; « Réinitialiser cet axe » remet `IDENTITY5` | script UI hors écran |

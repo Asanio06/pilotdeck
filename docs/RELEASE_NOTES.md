@@ -1,37 +1,25 @@
-# PilotDeck v0.20.0 — courbes par axe : plage tête réaliste (±50° lacet, ±35° tangage…)
+# PilotDeck v0.21.0 — courbes par axe : 5 points de contrôle au lieu de 3
 
-## Le problème
-La courbe par axe était appliquée sur la valeur normalisée par la **limite de sécurité** de
-l'axe (±160° lacet, ±85° tangage, ±45° roulis, ±250 mm). Or la tête tourne rarement à plus de
-~35° : sur un mouvement de 30° de lacet, on n'explorait que `30/160 = 19 %` du canvas, donc
-**seul le premier point (25 %) comptait** et les points 50 % / 75 % étaient inatteignables
-(80° et 120° de tête). La courbe semblait « ne rien faire ».
-
-## Correctif — plage de courbe en unités de TÊTE
-- `MapParams` : `curve_yaw_span = 50°`, `curve_pitch_span = 35°`, `curve_roll_span = 30°`,
-  `curve_trans_span = 80 mm`.
-- `map_axis(..., curve_span=...)` : x du canvas = `[0..1] ↔ 0..span` en degrés/mm de **tête**
-  (après zone morte et expo, avant gain). Exemple yaw : point 25 % = 12,5° de tête,
-  50 % = 25°, 75 % = 37,5° — tous utiles.
-- **Au-delà de la plage** : la réponse continue **linéairement** (pente 1) — pas de plafond à
-  50° : un grand mouvement de tête garde sa course complète (tanh/gain inchangés).
-- Sans `curve_span` (appels directs historiques) : repli sur `limit` (compatibilité tests).
-- Libellé mis à jour dans l'éditeur : « Plage de la courbe : 0–50° de lacet (35° tangage,
-  30° roulis, 80 mm) ; au-delà, réponse linéaire. »
-- `Settings.curves` inchangé (mêmes 3 points, stockés au même endroit) — aucune migration.
-
-## Rappel du sens des réglages (pour être clair)
-- **Sensibilité** = gain du **yaw** (pitch = 0,8 × sensibilité) ; c'est le réglage « feeling »
-  de base (curseur simple).
-- **Amplitude** = multiplicateur global **en plus** de la sensibilité : gain yaw = sensibilité ×
-  amplitude, pitch = sensibilité × 0,8 × amplitude, et elle étend aussi **roll et translations**
-  (que la sensibilité ne touche pas). À 1,0 elle ne change rien.
-- **Courbe par axe** = la **forme** de la réponse (répartition), pas le gain : elle agit sur la
-  plage utile de la tête (0–50° yaw…), avant le gain et la limite douce.
-- **Expo** = version lisse préréglée de la même idée (raccourcit le centre, accélère les bords) ;
-  inutile de cumuler courbe et expo sur le même axe.
+## Ce qui change
+- L'éditeur de courbes par axe affiche désormais **5 points de contrôle** au lieu de 3 :
+  x = **17 / 33 / 50 / 67 / 83 %** de la plage de l'axe (grille 1/6 … 5/6), extrémités 0→0 et
+  1→1 toujours fixes.
+- Grille redessinée sur ces 5 abscisses (lignes verticales alignées sur les points), étiquettes
+  « 0 · 17 · 33 · 50 · 67 · 83 · 100 » sous l'axe, lignes horizontales toujours 0/25/50/75/100.
+- Plage inchangée (0.20.0) : ±50° de lacet, ±35° de tangage, ±30° de roulis, ±80 mm ; au-delà,
+  réponse linéaire continue. Exemple lacet : 17 % ≈ 8,3° de tête, 33 % ≈ 16,7°, 50 % = 25°,
+  67 % ≈ 33,3°, 83 % ≈ 41,7°.
+- **Compatibilité** : une courbe existante stockée à 3 points (`settings.json`) reste évaluée
+  exactement sur l'ancienne grille 25/50/75 % ; dans l'éditeur elle est simplement
+  rééchantillonnée sur la grille 5 points pour l'affichage, et c'est le prochain glisser qui
+  l'enregistre en 5 points. L'identité (≈ 1/6 … 5/6, tolérance 0,01) retire la courbe de l'axe.
+- `core/mapping.py` : `CURVE_X5`, `IDENTITY5`, `IDENTITY3` ; `normalize_curve` accepte 3 ou 5
+  valeurs (4 refusé) ; `apply_curve` choisit la grille selon le nombre de points.
 
 ## Tests
-- `tests/test_curves.py` : `map_pose` attend la plage tête ; nouveau test plage + continuité
-  linéaire au-delà (25°/50°/70°/±70°) → **119 tests**.
+- `tests/test_curves.py` +2 : identité 5 points, points de grille, interpolation entre 1/6 et
+  2/6, symétrie, 4 valeurs refusées ; courbe 3 points toujours évaluée sur 25/50/75 % → **121 tests**.
+- Hors écran : 5 points par défaut, glisser → 5 valeurs stockées, identité arrondie → retirée,
+  courbe legacy 3 pts → `[0.053, 0.22, 0.5, 0.78, 0.947]` affichée ; capture vérifiée (5 pastilles,
+  étiquettes lisibles).
 - Auto-test 15/15 source, 19/19 gelé.

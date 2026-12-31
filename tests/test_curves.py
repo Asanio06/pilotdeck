@@ -69,6 +69,28 @@ def test_map_pose_uses_per_axis_curve():
     assert out.yaw == pytest.approx(p.yaw_limit * math.tanh(y_phys / p.yaw_limit), abs=1e-6)
 
 
+def test_curve_5_points_identity_and_grid():
+    from pilotdeck.core.mapping import IDENTITY5
+
+    for x in (-1.0, -0.5, 0.0, 1 / 6, 1 / 3, 0.5, 2 / 3, 5 / 6, 1.0):
+        assert apply_curve(x, IDENTITY5) == pytest.approx(x)
+    c5 = [0.05, 0.2, 0.5, 0.8, 0.95]
+    assert normalize_curve(c5) == tuple(c5)
+    assert apply_curve(1 / 6, c5) == pytest.approx(0.05)
+    assert apply_curve(0.5, c5) == pytest.approx(0.5)
+    assert apply_curve(-2 / 3, c5) == pytest.approx(-0.8)
+    mid = (1 / 6 + 2 / 6) / 2
+    assert apply_curve(mid, c5) == pytest.approx((0.05 + 0.2) / 2)
+    assert normalize_curve([0.1, 0.2, 0.3, 0.4]) is None       # 4 valeurs : refusé
+
+
+def test_curve_3_points_still_legacy_grid():
+    c = (0.08, 0.5, 0.92)
+    assert apply_curve(0.25, c) == pytest.approx(0.08)
+    assert apply_curve(0.5, c) == pytest.approx(0.5)
+    assert apply_curve(0.75, c) == pytest.approx(0.92)
+
+
 def test_curve_span_domain_and_linear_continuity():
     # plage 50° : mi-plage (25°) = point central de la courbe ; au-delà de 50°, pente 1
     c = (0.1, 0.3, 0.6)

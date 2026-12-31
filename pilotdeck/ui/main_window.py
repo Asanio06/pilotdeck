@@ -16,6 +16,7 @@ from PySide6.QtWidgets import (QApplication, QComboBox, QDialog, QFrame, QGridLa
 
 from .. import __version__
 from ..config import Settings
+from ..core.mapping import IDENTITY5 as CURVE_IDENTITY5
 from ..joystick import ButtonWatcher, format_binding, joy_count
 from ..profiles import PROFILE_FIELDS, snapshot as profile_snapshot
 from ..resources import bridge_source_dir, icon_path, model_path
@@ -1200,10 +1201,10 @@ class CurveEditorDialog(QDialog):
         self.canvas = CurveCanvas()
         v.addWidget(self.canvas, 1)
         hint = make_label(
-            "Glissez les 3 points : plus la courbe monte tôt, plus l'axe réagit fort autour "
-            "du centre. La diagonale pointillée = linéaire (par défaut). Plage de la courbe : "
-            "0–50° de lacet (35° tangage, 30° roulis, 80 mm) ; au-delà, réponse linéaire.",
-            size=11, color=COLORS["FAINT"])
+            "Glissez les 5 points (17 / 33 / 50 / 67 / 83 % de la plage) : plus la courbe monte "
+            "tôt, plus l'axe réagit fort autour du centre. La diagonale pointillée = linéaire "
+            "(par défaut). Plage de la courbe : 0–50° de lacet (35° tangage, 30° roulis, 80 mm) ; "
+            "au-delà, réponse linéaire.", size=11, color=COLORS["FAINT"])
         hint.setWordWrap(True)
         v.addWidget(hint)
         row2 = QHBoxLayout()
@@ -1229,14 +1230,15 @@ class CurveEditorDialog(QDialog):
     def _load_axis(self) -> None:
         curves = getattr(self._win.settings, "curves", {}) or {}
         pts = curves.get(self._axis()) if isinstance(curves, dict) else None
-        self.canvas.set_points(pts if pts else [0.25, 0.5, 0.75])
+        self.canvas.set_points(pts if pts else list(CURVE_IDENTITY5))
 
     def _on_changed(self, pts) -> None:
         s = self._win.settings
         if not isinstance(getattr(s, "curves", None), dict):
             s.curves = {}
-        ident = (0.25, 0.5, 0.75)
-        if len(pts) == 3 and all(abs(a - b) < 1e-9 for a, b in zip(pts, ident)):
+        # identité (à 1/6 … 5/6, tolérance 0,01 pour les arrondis du glisser) → pas de courbe
+        if len(pts) == 5 and all(abs(a - b) <= 0.01
+                                 for a, b in zip(pts, CURVE_IDENTITY5)):
             s.curves.pop(self._axis(), None)
         else:
             s.curves[self._axis()] = [float(x) for x in pts]
@@ -1246,7 +1248,7 @@ class CurveEditorDialog(QDialog):
         s = self._win.settings
         if isinstance(getattr(s, "curves", None), dict):
             s.curves.pop(self._axis(), None)
-        self.canvas.set_points([0.25, 0.5, 0.75])
+        self.canvas.set_points(list(CURVE_IDENTITY5))
         self._win._schedule_save()
 
 
