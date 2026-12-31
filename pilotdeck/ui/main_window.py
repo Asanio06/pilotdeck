@@ -281,6 +281,23 @@ class MainWindow(GradientRoot):
         self.settings.trans_gain = float(value)
         self._schedule_save()
 
+    def _on_amplitude(self, value: float) -> None:
+        self.settings.amplitude = float(value)
+        self._schedule_save()
+
+    def _on_still_hold(self, checked: bool) -> None:
+        self.settings.still_hold = bool(checked)
+        try:
+            self.engine.pipeline.update_settings(self.settings)
+        except Exception:
+            pass
+        self._schedule_save()
+        try:
+            from ..log import log
+            log(f"verrouillage au repos : {'activé' if checked else 'désactivé'}")
+        except Exception:
+            pass
+
     def _on_invert(self, key: str, checked: bool) -> None:
         setattr(self.settings, f"invert_{key}", bool(checked))
         self._schedule_save()
@@ -964,7 +981,7 @@ class AdvancedDialog(QDialog):
         s = win.settings
         self.setWindowTitle("PilotDeck — réglages avancés")
         self.setModal(False)
-        self.resize(700, 870)
+        self.resize(700, 950)
         v = QVBoxLayout(self)
         v.setContentsMargins(24, 20, 24, 16)
         v.setSpacing(10)
@@ -1005,6 +1022,20 @@ class AdvancedDialog(QDialog):
                                  hint="Courbe plus douce autour du centre (0 % = linéaire)")
         self.sl_expo.valueChanged.connect(win._on_expo)
         v.addWidget(self.sl_expo)
+        self.sl_amp = SliderRow(
+            "Amplitude (×)", 0.5, 3.0, float(getattr(s, "amplitude", 1.0) or 1.0), 0.05,
+            fmt="{:.2f}×",
+            hint="Multiplie le débattement de tous les axes (coins du poste : 1,4–2,0 en A320)")
+        self.sl_amp.valueChanged.connect(win._on_amplitude)
+        v.addWidget(self.sl_amp)
+        self.tgl_hold = ToggleCell("Verrouillage au repos (anti-tremble)",
+                                   bool(getattr(s, "still_hold", True)))
+        self.tgl_hold.setToolTip(
+            "Quand la tête s'arrête (vitesse < 1,5 °/s pendant 0,12 s), la pose est gelée "
+            "exactement : plus de tremblement ni de micro-mouvements. Un mouvement volontaire "
+            "(> 1,2° d'écart) libère immédiatement, sans latence.")
+        self.tgl_hold.toggled.connect(win._on_still_hold)
+        v.addWidget(self.tgl_hold)
         self.tgl_autopause = ToggleCell("Pause auto hors cockpit",
                                         bool(getattr(s, "autopause", True)))
         self.tgl_autopause.setToolTip(
@@ -1104,6 +1135,7 @@ class AdvancedDialog(QDialog):
         win.toggles = self.toggles
         win.sl_trans = self.sl_trans
         win.sl_expo = self.sl_expo
+        win.sl_amp = self.sl_amp
         win.tgl_autopause = self.tgl_autopause
         win.tgl_autostart = self.tgl_autostart
 
@@ -1111,6 +1143,10 @@ class AdvancedDialog(QDialog):
         s = self._win.settings
         self.sl_trans.set_value(s.trans_gain)
         self.sl_expo.set_value(s.expo * 100.0)
+        self.sl_amp.set_value(float(getattr(s, "amplitude", 1.0) or 1.0))
+        self.tgl_hold.switch.blockSignals(True)
+        self.tgl_hold.switch.setChecked(bool(getattr(s, "still_hold", True)))
+        self.tgl_hold.switch.blockSignals(False)
         for key, cell in self.toggles.items():
             cell.switch.blockSignals(True)
             cell.switch.setChecked(bool(getattr(s, f"invert_{key}")))

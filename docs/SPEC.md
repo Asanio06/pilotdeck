@@ -1,4 +1,4 @@
-# Spécification — PilotDeck 0.18.0
+# Spécification — PilotDeck 0.19.0
 
 > Head tracking webcam pour Microsoft Flight Simulator 2020 / 2024.
 > Ce document fixe le périmètre de la version 0.2.0 (« première version utilisable »),
@@ -389,3 +389,15 @@ sans effet (15,4 ms) → ROI crop abandonné, piste GPU retenue.
 | FR-113 | `_measure_fps` : chauffe jusqu'à 1,2 s pour 2 images, tolère 8 grab() False consécutifs en mesure (ne renvoie plus 0 au premier échec) | `test_measure_fps_tolerates_transient_failed_grabs` |
 | FR-114 | Cache `camera_choice.json` (backend, width, height, fps) : écrit au succès, réessayé en premier (backend trié d'abord) | `test_choice_cache_roundtrip` ; revue `_open` |
 | FR-115 | La boucle de réessai (1 s) reste le filet de sécurité quand `_open()` échoue | revue `camera.run` |
+
+---
+
+## 29. Ajouts 0.19.0 — anti-tremble au repos, amplitude, journal auto-pause
+
+| ID | Exigence | Vérification |
+|---|---|---|
+| FR-116 | `StillHold` (sur pose relative avant mapping) : vitesse EMA < 4 °/s pendant 0,12 s → rotations gelées exactement ; rupture > 0,5° d'écart ; mouvement franc suivi sans latence ; translations jamais gelées | `tests/test_hold.py` |
+| FR-117 | `Settings.still_hold` (défaut True), interrupteur « Verrouillage au repos » ; bencher σ repos = 0,000° | script UI offscreen ; `bench_pipeline.py` |
+| FR-118 | `Settings.amplitude` (1,0) × tous les gains (`MapParams.from_settings`) ; curseur « Amplitude (×) » 0,5–3,0 | revue mapping ; script UI offscreen (1,6 → 4,16/3,33) |
+| FR-119 | Vitesse writer = 0 quand verrouillé ; hold reset à recenter / neutre / perte / reprise / pause | revue `pipeline.py` |
+| FR-120 | Journal auto-pause : « auto-pause : suivi suspendu (hors cockpit ou sim en pause) » / « suivi repris (retour cockpit) » | revue `app._update_auto_pause` ; `pilotdeck.log` |

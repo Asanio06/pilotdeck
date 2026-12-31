@@ -3,6 +3,19 @@
 Le format suit [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) et
 [SemVer](https://semver.org/lang/fr/).
 
+## [0.19.0] — 2026-12-31
+
+### Ajouté
+- **Verrouillage au repos (anti-tremble)** : `core/hold.py` (`StillHold`) sur la pose relative —
+  gel des rotations (yaw/pitch/roll) dès que la vitesse < 4 °/s pendant 0,12 s ; libération
+  immédiate au-delà de 0,5° d'écart ; aucune latence en mouvement ; translations non gelées ;
+  vitesse writer mise à 0 quand verrouillé. Interrupteur « Verrouillage au repos (anti-tremble) »
+  (défaut ON) ; `Settings.still_hold` ; σ repos du banc : 0,036 → **0,000°**.
+- **Amplitude** : `Settings.amplitude` (défaut 1,0) × tous les gains ; curseur « Amplitude (×) »
+  dans Réglages avancés (0,5–3,0).
+- **Auto-pause** : journalisation des bascules (`auto-pause : suivi suspendu / repris`).
+- `tests/test_hold.py` (7) → 118 tests.
+
 ## [0.18.0] — 2026-12-31
 
 ### Corrigé (négociation caméra lente : 4,7 s par candidat, « mesuré 0 ips »)
@@ -334,3 +347,4 @@ Première version utilisable.
 [0.16.0]: https://github.com/Asanio06/pilotdeck/releases/tag/v0.16.0
 [0.17.0]: https://github.com/Asanio06/pilotdeck/releases/tag/v0.17.0
 [0.18.0]: https://github.com/Asanio06/pilotdeck/releases/tag/v0.18.0
+[0.19.0]: https://github.com/Asanio06/pilotdeck/releases/tag/v0.19.0

@@ -2,7 +2,7 @@
 
 ## Automatisé (à chaque push, CI GitHub Actions)
 
-### Linux (`pytest`, 111 tests)
+### Linux (`pytest`, 118 tests)
 - `tests/test_core.py` : Pose, One-Euro, paramètres de fluidité, FSM de suivi,
   deadzone, limite douce, mapping, pipeline (auto-neutre, échelon, perte de visage,
   pause/reprise sans saut, recentrage, **vitesse estimée**, **extrapolation plafonnée**).
@@ -199,3 +199,11 @@
   `camera_choice.json` (aller-retour).
 - Manuel Windows : premier lancement → ouverture en ~1 s puis un seul essai mesuré ~60 ips ;
   deuxième lancement → `camera_choice.json` réessayé d'abord (même une seule ligne de note).
+
+## 0.19.0
+- `tests/test_hold.py` (7) : bruit gelé après le dwell, mouvement rapide sans latence,
+  verrouillage après arrêt, dérive lente sous le seuil puis libération, petit mouvement
+  volontaire libéré, désactivé = passthrough, translations jamais gelées.
+- `scripts/bench_pipeline.py` : σ repos 0,000° aux 4 niveaux (avant 0,044/0,036/0,030/0,024°).
+- Manuel Windows : s'arrêter après un mouvement → la vue se fige (zéro tremblement) ; bouger
+  à nouveau → reprise immédiate. Amplitude 1,5–1,8 en A320 → atteindre le panel en haut à droite.

@@ -8,6 +8,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 
 from .core.filters import PoseSmoother, RateMeter
+from .core.hold import HoldParams, StillHold
 from .core.mapping import MapParams, map_pose
 from .core.pose import Pose, clamp
 from .core.state import TrackingFSM, TrackingState
@@ -27,6 +28,9 @@ class Pipeline:
     def __init__(self, settings):
         self.settings = settings
         self.smoother = PoseSmoother(float(settings.smoothing))
+        # verrouillage au repos : gèle la sortie quand la tête ne bouge plus (anti-tremble)
+        self.hold = StillHold(HoldParams(
+            enabled=bool(getattr(settings, "still_hold", True))))
         self.fsm = TrackingFSM()
         self.neutral: Pose | None = (
             Pose.from_seq(settings.neutral) if getattr(settings, "neutral", None) else None
@@ -62,6 +66,7 @@ class Pipeline:
         self.neutral = None
         self._recenter_pending = False
         self.smoother.reset()
+        self.hold.reset()
         self.fsm.reset()
         self._vel = Pose()
         self._vel_prev = None
@@ -71,6 +76,10 @@ class Pipeline:
     def update_settings(self, settings) -> None:
         self.settings = settings
         self.smoother.set_smoothing(float(settings.smoothing))
+        was = self.hold.p.enabled
+        self.hold.p.enabled = bool(getattr(settings, "still_hold", True))
+        if was != self.hold.p.enabled:
+            self.hold.reset()
 
     # --------------------------------------------------------------- process
     def process(self, sample: Pose | None, now: float) -> PipelineOutput:
@@ -122,6 +131,7 @@ class Pipeline:
                 self._blend = Pose()
                 self._vel = Pose()
                 self._vel_prev = None
+                self.hold.reset()
 
             if self.neutral is None:
                 # auto-neutre : moyenne des premiers échantillons stables
@@ -139,6 +149,7 @@ class Pipeline:
                     self._last_out = Pose()
                     self._vel = Pose()
                     self._vel_prev = None
+                    self.hold.reset()
                 out_zero = PipelineOutput(
                     out=Pose(), rel=Pose(), state="tracking", has_face=True,
                     jitter=self._jitter(), vel=Pose()
@@ -148,6 +159,9 @@ class Pipeline:
                 return out_zero
 
             rel = filtered.shifted(self.neutral)
+            # verrouillage au repos (anti-tremble) : rotations gelées dès que la tête s'arrête
+            if self.hold.p.enabled:
+                rel = self.hold.apply(rel, dt)
             params = MapParams.from_settings(self.settings)
             mapped = map_pose(rel, params)
 
@@ -178,6 +192,8 @@ class Pipeline:
                 )
             else:
                 self._vel = Pose()
+            if self.hold.locked:
+                self._vel = Pose()      # figé : aucune extrapolation
             self._vel_prev = out
             self._last_rel = rel
 
@@ -192,6 +208,7 @@ class Pipeline:
         self._last_has_face = False
         self._vel = Pose()
         self._vel_prev = None
+        self.hold.reset()
         self._last_raw = None      # re-acquisition : pas de porte d'outliers contre l'ancienne pose
         self._reject_n = 0
         return PipelineOutput(out=self._last_out, rel=Pose(), state=state.value,

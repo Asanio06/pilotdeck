@@ -35,6 +35,8 @@ class Settings:
     smoothing: float = 40.0          # 0..100 (réactif -> lisse)
     deadzone_deg: float = 0.4        # zone morte radiale soustractive (0,4° ≈ 1° de vue à gain 2,6)
     sensitivity: float = 2.6         # gain yaw (pitch = 0.8x)
+    amplitude: float = 1.0           # multiplicateur de débattement global (tous les axes)
+    still_hold: bool = True          # verrouillage au repos : zéro tremblement quand la tête s'arrête
 
     # avancés
     roll_gain: float = 0.8

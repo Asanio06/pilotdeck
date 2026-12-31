@@ -36,13 +36,17 @@ class MapParams:
     @classmethod
     def from_settings(cls, s) -> "MapParams":
         """Construit depuis pilotdeck.config.Settings (duck-typing)."""
+        try:
+            amp = max(0.1, min(5.0, float(getattr(s, "amplitude", 1.0) or 1.0)))
+        except (TypeError, ValueError):
+            amp = 1.0
         return cls(
             deadzone_rot=float(s.deadzone_deg),
             deadzone_trans=max(1.0, float(s.deadzone_deg) * 4.0),
-            yaw_gain=float(s.sensitivity),
-            pitch_gain=float(s.sensitivity) * 0.8,
-            roll_gain=float(s.roll_gain),
-            trans_gain=float(s.trans_gain),
+            yaw_gain=float(s.sensitivity) * amp,
+            pitch_gain=float(s.sensitivity) * 0.8 * amp,
+            roll_gain=float(s.roll_gain) * amp,
+            trans_gain=float(s.trans_gain) * amp,
             invert_yaw=bool(s.invert_yaw),
             invert_pitch=bool(s.invert_pitch),
             invert_roll=bool(s.invert_roll),

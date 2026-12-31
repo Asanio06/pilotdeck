@@ -317,6 +317,9 @@ class Engine:
                 self._auto_candidate = raw
                 self._auto_since = now
             elif now - self._auto_since >= 0.4:
+                if self._auto_applied != raw:
+                    log("auto-pause : suivi suspendu (hors cockpit ou sim en pause)" if raw
+                        else "auto-pause : suivi repris (retour cockpit)")
                 self._auto_applied = raw
         else:
             self._auto_candidate = raw
