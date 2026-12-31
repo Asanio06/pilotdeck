@@ -29,6 +29,7 @@ from .pipeline import Pipeline
 from .pose.landmarker import HeadLandmarker
 from .profiles import snapshot as profile_snapshot, switch_aircraft
 from .simconnect import SimConnectClient, should_auto_pause
+from .metrics import StageStats, format_stages
 from .win_timer import (begin_precision, boost_current_thread, end_precision, mmcss_begin,
                         mmcss_end, wait_until)
 
@@ -109,6 +110,13 @@ class Engine:
         self._pace_ema = 0.0
         self._sim_connected_prev = False
         self._sim_state_prev: object = None
+        # instrumentation par étage (#18) : percentiles p50/p95/p99 (Diagnostic + journal)
+        self._st_age = StageStats(240)
+        self._st_infer = StageStats(240)
+        self._st_pipe = StageStats(240)
+        self._st_write_age = StageStats(240)
+        self._st_pace = StageStats(240)
+        self._stats_log_t = 0.0
 
     # ------------------------------------------------------------- cycle de vie
     def _build_writer(self):
@@ -135,6 +143,7 @@ class Engine:
     def start(self) -> None:
         log(f"PilotDeck {__version__} — démarrage")
         begin_precision()   # Windows : timer 1 ms (sinon la boucle 120 Hz saute à ~15,6 ms)
+        self._stats_log_t = time.perf_counter()
         mode = str(getattr(self.settings, "output_mode", "trackir") or "trackir").lower()
         if mode != "udp":
             # en mode UDP seul, MotionDeck (ou un autre outil) écrit le pont NPClient :
@@ -299,7 +308,21 @@ class Engine:
 
     def snapshot(self) -> dict:
         with self._status_lock:
-            return dict(self._status)
+            snap = dict(self._status)
+        try:
+            snap["stages"] = self._stages_summary()
+        except Exception:
+            pass
+        return snap
+
+    def _stages_summary(self) -> dict:
+        return {
+            "age": self._st_age.summary(),
+            "infer": self._st_infer.summary(),
+            "pipe": self._st_pipe.summary(),
+            "write_age": self._st_write_age.summary(),
+            "pace": self._st_pace.summary(),
+        }
 
     # ------------------------------------------------------------- sortie 120 Hz
     def _writer_loop(self) -> None:  # pragma: no cover - temps réel
@@ -323,6 +346,7 @@ class Engine:
                 else:
                     age = now - ts
                     if 0.0 < age <= EXTRAPOLATION_MAX_AGE:
+                        self._st_write_age.add(age * 1000.0)
                         self._lat_ema = (age * 1000.0 if self._lat_ema <= 0.0
                                          else self._lat_ema * 0.9 + age * 1000.0 * 0.1)
                         speed = max(abs(vel.yaw), abs(vel.pitch), abs(vel.roll))
@@ -336,6 +360,7 @@ class Engine:
             if prev_w is not None and not self._writer_stop.is_set():
                 dev = abs((t_w - prev_w) - period) * 1000.0
                 if dev < 25.0:   # ignore les trous de resynchronisation / pause système
+                    self._st_pace.add(dev)
                     self._pace_ema = (dev if self._pace_ema <= 0.0
                                       else self._pace_ema * 0.95 + dev * 0.05)
             prev_w = t_w
@@ -366,7 +391,11 @@ class Engine:
             if self._pause_req.is_set():
                 self._pause_req.clear()
                 self._manual_paused = not self._manual_paused
-            self._update_auto_pause(time.perf_counter())
+            nowt = time.perf_counter()
+            self._update_auto_pause(nowt)
+            if self._st_infer.count > 0 and nowt - self._stats_log_t >= 60.0:
+                self._stats_log_t = nowt
+                log("latences — " + format_stages(self._stages_summary()))
 
             frame: Optional[Frame] = self.camera.latest()
             if frame is None or frame.seq == last_seq:
@@ -376,6 +405,7 @@ class Engine:
             last_seq = frame.seq
 
             t0 = time.perf_counter()
+            self._st_age.add((t0 - frame.ts) * 1000.0)
             try:
                 img = frame.image
                 h, w = img.shape[:2]
@@ -402,11 +432,13 @@ class Engine:
                 time.sleep(0.01)
                 continue
             t1 = time.perf_counter()
+            self._st_infer.add((t1 - t0) * 1000.0)
 
             # L'image a été capturée à frame.ts : la pose y correspond. On horodate le pipeline
             # avec ce temps pour que l'âge utilisé par l'extrapolation couvre l'inférence.
             t_sample = min(frame.ts, t1)
             out = self.pipeline.process(pose, t_sample)
+            self._st_pipe.add((time.perf_counter() - t1) * 1000.0)
             with self._slot_lock:
                 self._slot = (out.out, out.vel, t_sample, out.state == "paused", w, h)
 

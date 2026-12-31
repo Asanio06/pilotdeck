@@ -3,6 +3,18 @@
 Le format suit [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) et
 [SemVer](https://semver.org/lang/fr/).
 
+## [0.12.0] — 2026-12-31
+
+### Ajouté (issue #18 — instrumentation)
+- `pilotdeck/metrics.py` : `StageStats` (ring 240, p50/p95/p99, avg, `summary()`),
+  `format_stages()` pour le journal.
+- `Engine` : `StageStats` par étage — `age` (t0 − frame.ts), `infer`, `pipe`, `write_age`,
+  `pace` — exposés dans `snapshot()["stages"]` ; ligne de latences dans le **Diagnostic** ;
+  résumé `latences — …` dans `pilotdeck.log` toutes les 60 s.
+- `scripts/bench_pipeline.py` : banc d'essai A/B reproductible (bruit repos, échelon t50/t90,
+  sinus 1 Hz amplitude/corrélation/retard, rampe 300°/s, glitch 45°) ; `--smoothing`, `--json`.
+- `tests/test_metrics.py` (4) → 85 tests.
+
 ## [0.11.1] — 2026-12-31
 
 ### Corrigé (revue n°2 de la fluidité)
@@ -248,3 +260,4 @@ Première version utilisable.
 [0.10.0]: https://github.com/Asanio06/pilotdeck/releases/tag/v0.10.0
 [0.11.0]: https://github.com/Asanio06/pilotdeck/releases/tag/v0.11.0
 [0.11.1]: https://github.com/Asanio06/pilotdeck/releases/tag/v0.11.1
+[0.12.0]: https://github.com/Asanio06/pilotdeck/releases/tag/v0.12.0

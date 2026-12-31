@@ -908,7 +908,19 @@ class DiagnosticsDialog(QDialog):
                 text = (f"Sortie : {float(st.get('write_hz', 120)):.0f} Hz, "
                         f"gigue de cadence ±{float(st.get('pace_jitter_ms', 0.0)):.2f} ms, "
                         f"latence {float(st.get('latency_ms', 0.0)):.0f} ms, "
-                        f"écriture « {st.get('writer')} »\n\n") + text
+                        f"écriture « {st.get('writer')} »\n") + text
+                stages = st.get("stages") or {}
+
+                def _tri(key: str) -> str:
+                    d = stages.get(key) if isinstance(stages, dict) else None
+                    if not isinstance(d, dict):
+                        return "—"
+                    return (f"{float(d.get('p50', 0.0)):.1f}/{float(d.get('p95', 0.0)):.1f}"
+                            f"/{float(d.get('p99', 0.0)):.1f}")
+
+                text = ("Latences ms p50/p95/p99 — attente image " + _tri("age") +
+                        " · inférence " + _tri("infer") + " · pipeline " + _tri("pipe") +
+                        " · âge écriture " + _tri("write_age") + "\n\n") + text
             except Exception:
                 pass
         try:

@@ -1,4 +1,4 @@
-# Spécification — PilotDeck 0.11.1
+# Spécification — PilotDeck 0.12.0
 
 > Head tracking webcam pour Microsoft Flight Simulator 2020 / 2024.
 > Ce document fixe le périmètre de la version 0.2.0 (« première version utilisable »),
@@ -308,3 +308,14 @@ sans laisser de trace dans le registre à la fermeture.
 |---|---|---|
 | FR-86 | Changer `smoothing` en vol conserve l'état des filtres One-Euro (pas de saut sur la mesure brute) | `test_changing_smoothing_in_flight_does_not_jump` |
 | FR-87 | La migration zone morte 1,5° → 0,4° s'applique aussi aux profils par avion (valeurs personnalisées intactes) | `test_deadzone_migration_updates_aircraft_profiles` |
+
+---
+
+## 22. Ajouts 0.12.0 — instrumentation par étage & banc d'essai (#18)
+
+| ID | Exigence | Vérification |
+|---|---|---|
+| FR-88 | `metrics.StageStats` : ring de 240 mesures (ms), percentiles p50/p95/p99, ignore les valeurs invalides | `tests/test_metrics.py` |
+| FR-89 | L'Engine alimente 5 étages — attente image (`t0 − frame.ts`), inférence, pipeline, âge à l'écriture, gigue de cadence — exposés dans `snapshot()["stages"]` | revue `app.py` |
+| FR-90 | Le Diagnostic affiche `Latences ms p50/p95/p99 — …` ; le journal consigne `latences — …` toutes les 60 s | revue `ui/main_window.py`, `app.py` |
+| FR-91 | `scripts/bench_pipeline.py` : bruit repos, échelon t50/t90, sinus 1 Hz (amplitude/corrélation/retard), rampe 300°/s, glitch 45° ; options `--smoothing`, `--json` | exécution (tableau dans RELEASE_NOTES) |

@@ -2,7 +2,7 @@
 
 ## Automatisé (à chaque push, CI GitHub Actions)
 
-### Linux (`pytest`, 81 tests)
+### Linux (`pytest`, 85 tests)
 - `tests/test_core.py` : Pose, One-Euro, paramètres de fluidité, FSM de suivi,
   deadzone, limite douce, mapping, pipeline (auto-neutre, échelon, perte de visage,
   pause/reprise sans saut, recentrage, **vitesse estimée**, **extrapolation plafonnée**).
@@ -147,3 +147,11 @@
 - Manuel Windows : vérifier dans Diagnostic la gigue de cadence (< 0,5 ms) ; comparer
   `Fluidité` 40 / 60 ; vérifier que la caméra annonce 60 ou 90 ips (jamais 30) ;
   tester en jeu un pan rapide (plus de saut au retournement).
+
+## 0.12.0
+- `tests/test_metrics.py` : percentiles p50/p95/p99 (100 valeurs), anneau (wrap 10/25),
+  valeurs invalides ignorées, formatage vide/partiel.
+- `scripts/bench_pipeline.py` : banc reproductible (voir tableau RELEASE_NOTES 0.12.0).
+- Manuel Windows : ouvrir Diagnostic → lire la ligne
+  `Latences ms p50/p95/p99 — attente image … · inférence … · pipeline … · âge écriture …` ;
+  après un vol, `%APPDATA%\PilotDeck\pilotdeck.log` contient des lignes `latences — …` / 60 s.
