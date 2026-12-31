@@ -611,10 +611,12 @@ class MainWindow(GradientRoot):
             self.lbl_error.setVisible(False)
 
         # aperçu caméra : chaque tick (25 Hz), 720 px de large — seulement si la fenêtre est
-        # réellement visible à l'écran. Entièrement recouverte (sim au premier plan), visibleRegion
-        # est vide : on saute resize + conversion QImage pour laisser CPU/GIL au tracking.
+        # réellement visible à l'écran. Entièrement recouverte (sim au premier plan, fenêtre
+        # inactive), visibleRegion est vide : on saute resize + conversion QImage pour laisser
+        # CPU/GIL au tracking. Fenêtre active → jamais sauté (sécurité si le WM ne rapporte pas
+        # l'occlusion correctement).
         try:
-            covered = self.visibleRegion().isEmpty()
+            covered = (not self.isActiveWindow()) and self.visibleRegion().isEmpty()
         except Exception:
             covered = False
         frame = None if covered else self.engine.camera.latest()

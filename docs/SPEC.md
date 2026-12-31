@@ -1,4 +1,4 @@
-# Spécification — PilotDeck 0.25.0
+# Spécification — PilotDeck 0.25.1
 
 > Head tracking webcam pour Microsoft Flight Simulator 2020 / 2024.
 > Ce document fixe le périmètre de la version 0.2.0 (« première version utilisable »),
@@ -465,3 +465,12 @@ sans effet (15,4 ms) → ROI crop abandonné, piste GPU retenue.
 | FR-140 | `CAP_PROP_BUFFERSIZE=1` dans les params de `VideoCapture(index, api, [...])` | `test_open_uses_constructor_format_single_open` (params non None) |
 | FR-141 | Alerte journal si `fps_proc < 50` au résumé minute (inférence facteur limitant) | revue `_run` |
 | FR-142 | Budget de latence documenté (`docs/FLUIDITY-REVIEW.md` audit n°3) : ~50 ms typique, étages bornés | revue doc |
+
+---
+
+## 36. Revue finale 0.25.1 — garde d'aperçu + artefacts
+
+| ID | Exigence | Vérification |
+|---|---|---|
+| FR-143 | Garde d'aperçu : `covered = (not isActiveWindow()) and visibleRegion().isEmpty()` — fenêtre active jamais sautée | revue `_tick` ; rendu hors écran OK |
+| FR-144 | Artefact exe téléchargé + `sha256sum -c SHA256SUMS.txt` = OK ; portable : `__version__` du zip = version du tag | vérification locale (voir RELEASE_NOTES) |

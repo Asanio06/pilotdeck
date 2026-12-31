@@ -3,6 +3,15 @@
 Le format suit [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) et
 [SemVer](https://semver.org/lang/fr/).
 
+## [0.25.1] — 2026-12-31
+
+### Revue finale (« vérifie encore »)
+- Garde d'aperçu sécurisée : `covered = (not isActiveWindow()) and visibleRegion().isEmpty()`
+  — fenêtre active jamais sautée ; fenêtre inactive recouverte → aperçu sauté.
+- Vérifs : 126 tests, ruff propre, banc = chiffres 0.17, rendu UI hors écran OK, exe de la
+  release téléchargé + `sha256sum -c` **OK** (`E301D058…`), portable contrôlé (0.25.0 à
+  l'intérieur), docs cohérentes.
+
 ## [0.25.0] — 2026-12-31
 
 ### Audit « 100 % fluide »
@@ -420,3 +429,4 @@ Première version utilisable.
 [0.23.0]: https://github.com/Asanio06/pilotdeck/releases/tag/v0.23.0
 [0.24.0]: https://github.com/Asanio06/pilotdeck/releases/tag/v0.24.0
 [0.25.0]: https://github.com/Asanio06/pilotdeck/releases/tag/v0.25.0
+[0.25.1]: https://github.com/Asanio06/pilotdeck/releases/tag/v0.25.1

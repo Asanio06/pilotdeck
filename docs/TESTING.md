@@ -252,3 +252,9 @@
 - Manuel Windows : jouer avec la fenêtre PilotDeck RECOUVERTE par MSFS → plus de conversion
   d'aperçu ; vérifier `pilotdeck.log` (résumé minute : « latences — … » + alerte éventuelle
   « ⚠ cadence de suivi < 50 ips »).
+
+## 0.25.1
+- Aucun nouveau test (126) ; garde d'aperçu : fenêtre active → aperçu jamais sauté.
+- Vérifications faites : `pytest` 126, `ruff` F821/F811/E9 propre, banc pipeline = chiffres
+  0.17, `render_ui.py` hors écran OK, exe de la release `sha256sum -c` OK (`E301D058…`),
+  portable : `__version__ = "0.25.0"` dans le zip (avant rebuild 0.25.1).
