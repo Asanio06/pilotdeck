@@ -23,6 +23,7 @@ from .output.freetrack import NullWriter, make_writer
 from .output.hook import HookManager
 from .pipeline import Pipeline
 from .pose.landmarker import HeadLandmarker
+from .simconnect import SimConnectClient, should_auto_pause
 
 WRITE_HZ = 120.0
 EXTRAPOLATION_HORIZON = 0.075   # secondes : au-delà on ne prédit plus (pose figée)
@@ -48,6 +49,14 @@ class Engine:
         self.writer = make_writer()
         self.hook = HookManager(self.bridge_source_dir, settings)
         self.landmarker: Optional[HeadLandmarker] = None
+        self.sim = SimConnectClient(
+            dll_path=(str(settings.simconnect_dll) or None),
+            app_dir=Path(model_path).resolve().parent.parent,
+        )
+        self._manual_paused = False
+        self._auto_applied = False
+        self._auto_candidate = False
+        self._auto_since = 0.0
 
         self._stop_evt = threading.Event()
         self._thread: Optional[threading.Thread] = None
@@ -70,6 +79,8 @@ class Engine:
             "inference_ms": 0.0,
             "fps_proc": 0.0,
             "paused": False,
+            "auto_paused": False,
+            "sim": self.sim.snapshot(),
             "writer": getattr(self.writer, "name", "null"),
             "bridge_ok": False,
             "error": "",
@@ -86,6 +97,7 @@ class Engine:
             with self._status_lock:
                 self._status["error"] = f"hook: {exc}"
         self.camera.start()
+        self.sim.start()
 
         self._wthread = threading.Thread(target=self._writer_loop, daemon=True,
                                          name="PilotDeckOutput")
@@ -95,6 +107,7 @@ class Engine:
 
     def stop(self) -> None:
         self._stop_evt.set()
+        self.sim.stop()
         self.camera.stop()
         self._writer_stop.set()
         if self._thread is not None:
@@ -144,6 +157,32 @@ class Engine:
         with self._status_lock:
             self._status["paused"] = bool(paused)
 
+    def _update_auto_pause(self, now: float) -> None:
+        """Auto-pause (SimConnect) : hors cockpit / sim en pause → suivi suspendu.
+
+        Anti-rebond 0,4 s pour absorber les transitions de chargement (états caméra brefs).
+        """
+        simst = self.sim.snapshot()
+        raw = should_auto_pause(bool(getattr(self.settings, "autopause", True)),
+                                bool(simst.get("connected")),
+                                simst.get("camera_state"),
+                                bool(simst.get("sim_paused")))
+        if raw != self._auto_applied:
+            if raw != self._auto_candidate:
+                self._auto_candidate = raw
+                self._auto_since = now
+            elif now - self._auto_since >= 0.4:
+                self._auto_applied = raw
+        else:
+            self._auto_candidate = raw
+        want = self._manual_paused or self._auto_applied
+        if want != self.pipeline.paused:
+            self.set_paused(want)
+        with self._status_lock:
+            self._status["auto_paused"] = self._auto_applied
+            self._status["manual_paused"] = self._manual_paused
+            self._status["sim"] = simst
+
     def snapshot(self) -> dict:
         with self._status_lock:
             return dict(self._status)
@@ -189,7 +228,8 @@ class Engine:
                 self.pipeline.recenter()
             if self._pause_req.is_set():
                 self._pause_req.clear()
-                self.set_paused(not self.pipeline.paused)
+                self._manual_paused = not self._manual_paused
+            self._update_auto_pause(time.monotonic())
 
             frame: Optional[Frame] = self.camera.latest()
             if frame is None or frame.seq == last_seq:

@@ -1,4 +1,4 @@
-# Spécification — PilotDeck 0.3.0
+# Spécification — PilotDeck 0.4.0
 
 > Head tracking webcam pour Microsoft Flight Simulator 2020 / 2024.
 > Ce document fixe le périmètre de la version 0.2.0 (« première version utilisable »),
@@ -148,3 +148,21 @@ sans laisser de trace dans le registre à la fermeture.
 | NFR-02 | Jitter au repos < 0,1° RMS avec Fluidité 40 % par défaut |
 | NFR-03 | Réponse à un échelon : 90 % en < 100 ms à Fluidité 40 % (One-Euro retuné) |
 | NFR-11 | Sortie 120 Hz avec gigue de cadence < 2 ms (période 8,33 ms) |
+
+
+---
+
+## 10. Ajouts de la version 0.4.0 — intégration simulateur
+
+| ID | Exigence | Vérification |
+|---|---|---|
+| FR-33 | Client SimConnect en lecture seule (ctypes) : `CAMERA STATE`, `TITLE`, évènement `Pause` ; reconnexion automatique ; inactif sans `SimConnect.dll` sans jamais planter | `tests/test_simconnect.py` (parsing/politique) ; `simconnect.py` |
+| FR-34 | Auto-pause : le suivi est suspendu quand le sim est en pause ou que l'état caméra est connu et ≠ cockpit (2) ; reprise automatique ; anti-rebond 0,4 s ; recalage neutre à la reprise | `test_should_auto_pause_policy` ; `Engine._update_auto_pause` ; recette manuelle |
+| FR-35 | Réglage `autopause` (défaut vrai) + toggle « Pause auto hors cockpit » (infobulle explicative) dans la carte Avancé | UI offscreen |
+| FR-36 | Chip d'en-tête `Sim` : `cockpit` (vert) / `hors cockpit` (ambre) / `hors ligne` (gris), infobulle = titre de l'avion ou erreur | UI offscreen |
+| FR-37 | Découverte de `SimConnect.dll` : réglage `simconnect_dll`, `PILOTDECK_SIMCONNECT`, SDK (`C:\MSFS 2024 SDK`, `%MSFS_SDK%`), Steam, dossier app, `%LOCALAPPDATA%\PilotDeck` | `default_dll_candidates` |
+| FR-38 | La CI Windows produit l'exécutable PyInstaller et l'attache à la release (auto-test 19/19 dans le binaire gelé) | run GitHub Actions |
+
+### Non-fonctionnel
+- NFR-14 : aucune écriture SimConnect (pas de SetDataOnSimObject, pas de transmettre) ;
+  l'auto-pause ne doit ajouter aucune latence au pipeline (traitement hors thread temps réel).

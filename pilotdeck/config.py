@@ -50,6 +50,10 @@ class Settings:
     hotkey_recenter: str = "F9"
     hotkey_pause: str = "F10"
 
+    # intégration simulateur (optionnelle, SimConnect)
+    autopause: bool = True           # pause auto hors cockpit / sim en pause
+    simconnect_dll: str = ""         # chemin explicite vers SimConnect.dll
+
     # divers
     wizard_done: bool = False
     neutral: list[float] | None = None

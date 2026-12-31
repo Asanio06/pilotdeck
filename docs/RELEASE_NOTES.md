@@ -1,56 +1,45 @@
-# PilotDeck v0.3.0 — moins de latence, inversion réparée, look distinctif
-
-Suite au premier test Windows (Logitech Brio 4K + MSFS 2024) : l'app se lançait, mais les
-« inverser » ne faisaient rien, la vue avait de la latence, et l'interface ressemblait
-trop aux autres trackers. Corrigé.
+# PilotDeck v0.4.0 — auto-pause SimConnect, exécutable Windows officiel
 
 ## Télécharger
 
-- **`PilotDeck-v0.3.0-windows-x64-portable.zip`** — Python embarqué, rien à installer :
-  dézipper, double-cliquer **`PilotDeck.bat`**.
-  Diagnostic : `PilotDeck-tools.bat --self-test`.
-- `SHA256SUMS.txt`, `selftest-linux.json` — vérification.
+- **`PilotDeck-v0.4.0-windows-x64.zip`** — exécutable PyInstaller (Windows x64), produit et
+  auto-testé par la CI GitHub : dézipper, lancer `PilotDeck.exe`.
+- `PilotDeck-v0.4.0-windows-x64-portable.zip` — variante « Python embarqué » (plan B),
+  dézipper et double-cliquer `PilotDeck.bat`.
+- `SHA256SUMS.txt`, `selftest.json` — vérification / résultat de l'auto-test du binaire gelé.
 
-## Ce qui change
+## Nouveautés
 
-### Inversion par axe — réparée
-Les interrupteurs du mode Avancé ne changeaient jamais les réglages (connexion de signal
-Qt cassée silencieusement). Maintenant : « Inverser Yaw / Pitch / Roll / X / Y / Z »
-s'applique immédiatement (et le clic sur le libellé marche aussi).
+### Auto-pause via SimConnect (optionnel)
+- PilotDeck lit dans MSFS : `CAMERA STATE` (sait si la vue est **cockpit**), l'évènement
+  **Pause**, et le **TITRE** de l'avion.
+- Dès que la vue quitte le cockpit (menus, carte du monde, vue extérieure, drone, hangar…)
+  ou que le sim est en pause, **le suivi est suspendu automatiquement** (la vue ne part plus
+  en vrille) ; il reprend tout seul au retour dans le cockpit (recalage neutre automatique).
+- Anti-rebond 0,4 s pour absorber les transitions de chargement.
+- Nouveau chip d'en-tête : `Sim : cockpit` / `Sim : hors cockpit` / `Sim : hors ligne`
+  (survol = titre de l'avion).
+- Nouveau réglage « Pause auto hors cockpit » dans la carte Avancé.
+- **100 % optionnel** : sans `SimConnect.dll`, rien ne change (chip « hors ligne »).
+  Pour l'activer : installer le SDK MSFS 2024 (par défaut `C:\MSFS 2024 SDK`) ou déposer
+  `SimConnect.dll` à côté de PilotDeck / dans `%LOCALAPPDATA%\PilotDeck\`.
+  PilotDeck cherche aussi dans `%MSFS_SDK%`, les dossiers Steam courants, et accepte un
+  chemin explicite (`simconnect_dll` dans `settings.json`).
 
-### Latence & fluidité
-- **Sortie 120 Hz** indépendante de la caméra : la pose est extrapolée (vitesse estimée,
-  plafonnée à 75 ms) et écrite dans `FT_SharedMem` à cadence fixe. Plus de saccades à 30/60 ips,
-  et une partie du retard d'inférence est compensée.
-- **Horodatage capture** (et non fin d'inférence) dans le pipeline → vitesses justes, extrapolation
-  qui couvre l'inférence.
-- **One-Euro retuné** : moins de retard par défaut (Fluidité 40 % par défaut ; 0 % = très réactif,
-  100 % = très lisse).
-- **Caméra** : requête MJPG 1280×720@60, mesure réelle des ips, essais 640×480@60 / 720p@30 si
-  besoin, image réduite à 640 px avant MediaPipe (inférence plus rapide).
+### Windows exe — enfin débloqué
+- La CI GitHub a tourné : les 2 bugs qui faisaient échouer le job Windows sont corrigés :
+  - l'auto-test du binaire gelé plantait sur un caractère `≈` non encodable en cp1252
+    (stdio forcé en UTF-8 + messages ASCII) ;
+  - le test « lecture NPClient64 » attendait `rc == 1` alors que `NP_GetData` renvoie
+    `NPCLIENT_STATUS_OK == 0` (sémantique opentrack) — corrigé.
+- Test Linux CI : dépendances système MediaPipe (`libegl1`, `libgl1`…) installées + `pythonpath`.
+- **19/19 contrôles de l'auto-test passent sur Windows** (modèle, pose, pipeline, shared
+  memory, pont NPClient, hook registre).
 
-### Interface — nouveau thème « papier & encre »
-Thème clair (papier chaud, cartes blanches, encre, accent orange signal) — à l'opposé des
-tableaux de bord sombres néon des autres trackers. Contraste retravaillé, cadran avec légende
-d'axes (YAW ←→ · PITCH ↑↓) et anneau de zone morte, ligne « Écart au neutre ».
-
-### Raccourcis rebindables
-Carte **Raccourcis** : cliquez sur la touche (F9 / F10) pour la changer — F1–F12, Inser, Suppr,
-Début, Fin, Page↑↓, Pause. Actifs même dans MSFS (raccourcis globaux), échange automatique en
-cas de doublon, persistés dans les réglages.
-
-## Rappel d'installation MSFS
-1. Lancer **PilotDeck** avant MSFS.
-2. Dans MSFS : `Settings → Controls` → chercher **Head Tracking** → binder
-   `EYE/HEAD TRACKING TOGGLE` (+ bascule TrackIR du menu caméra active).
-3. `F9` recentrer, `F10` pause/reprise (par défaut).
+## Rappel
+- `F9` recentrer, `F10` pause/reprise (rebindables), lancez PilotDeck avant MSFS.
+- Un seul logiciel de tracking à la fois.
 
 ## Limites connues
-- Auto-pause via SimConnect (menus / vues externes) et profils par avion : pas encore dans cette
-  version (roadmap 0.3.0/0.4.0, issues ouvertes).
-- Exécutable non signé (le zip portable contient le lanceur `.bat`).
-- Un seul logiciel de tracking à la fois (fermer opentrack / MSFS-HeadTrack / TrackIR).
-
-## Vérifications
-- 33 tests unitaires/pipeline (Linux), auto-test `--self-test` 15/15.
-- Rendu de l'interface hors écran relu et ajusté (contrastes calculés, zéro texte tronqué).
+- Profils par avion (le titre est lu mais pas encore utilisé pour des réglages par avion).
+- Boutons joystick (HID) et courbes par axe : roadmap.

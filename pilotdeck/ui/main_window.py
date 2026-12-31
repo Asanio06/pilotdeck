@@ -65,8 +65,10 @@ class MainWindow(GradientRoot):
         head.addStretch(1)
         self.chip_bridge = StatusChip("TrackIR : …", COLORS["AMBER"])
         self.chip_cam = StatusChip("Caméra : …", COLORS["AMBER"])
+        self.chip_sim = StatusChip("Sim : —", COLORS["MUTED"])
         head.addWidget(self.chip_bridge)
         head.addWidget(self.chip_cam)
+        head.addWidget(self.chip_sim)
         root.addLayout(head)
 
         # ---- corps
@@ -178,6 +180,17 @@ class MainWindow(GradientRoot):
         self.sl_trans = SliderRow("Gain translation", 0.2, 2.5, s.trans_gain, 0.1,
                                   fmt="{:.1f}×", hint="Avant/arrière, gauche/droite, haut/bas")
         adv.add(self.sl_trans)
+        self.tgl_autopause = ToggleCell("Pause auto hors cockpit",
+                                        bool(getattr(s, "autopause", True)))
+        self.tgl_autopause.setToolTip(
+            "Met le suivi en pause dès que MSFS quitte la vue cockpit "
+            "(menus, carte du monde, vue extérieure, drone…). Nécessite SimConnect.")
+        self.tgl_autopause.toggled.connect(self._on_autopause)
+        adv.add(self.tgl_autopause)
+        ahint = make_label("Pause le suivi hors vue cockpit via MSFS (SimConnect). "
+                           "Sans SimConnect : réglage ignoré.", size=11, color=COLORS["FAINT"])
+        ahint.setWordWrap(True)
+        adv.add(ahint)
         right.addWidget(adv)
 
         keys = Card("Raccourcis")
@@ -261,6 +274,10 @@ class MainWindow(GradientRoot):
         self.engine.pipeline.update_settings(self.settings)
         self._schedule_save()
 
+    def _on_autopause(self, checked: bool) -> None:
+        self.settings.autopause = bool(checked)
+        self._schedule_save()
+
     def _on_dead(self, value: float) -> None:
         self.settings.deadzone_deg = float(value)
         self.dial.deadzone_deg = float(value)
@@ -337,14 +354,18 @@ class MainWindow(GradientRoot):
         elif st == "lost":
             self.chip_state.set_state("Visage perdu", COLORS["AMBER"])
         elif st == "paused":
-            self.chip_state.set_state("En pause", COLORS["AMBER"])
+            if snap.get("auto_paused") and not snap.get("manual_paused"):
+                self.chip_state.set_state("Pause auto (hors cockpit)", COLORS["AMBER"])
+            else:
+                self.chip_state.set_state("En pause", COLORS["AMBER"])
         elif st == "error":
             self.chip_state.set_state("Erreur", COLORS["RED"])
         else:
             self.chip_state.set_state("Démarrage…", COLORS["MUTED"])
 
-        # pause bouton
-        paused = bool(snap["paused"]) or st == "paused"
+        # pause bouton (manuel seulement : l'auto-pause a son propre libellé)
+        paused = bool(snap.get("manual_paused", snap["paused"])) or (
+            st == "paused" and not snap.get("auto_paused"))
         self.btn_pause.blockSignals(True)
         self.btn_pause.setChecked(paused)
         self.btn_pause.blockSignals(False)
@@ -370,6 +391,23 @@ class MainWindow(GradientRoot):
         self.lbl_stats.setText(
             f"Jitter {snap['jitter']:.2f}°  ·  Inférence {snap['inference_ms']:.1f} ms"
             f"  ·  {snap['fps_proc']:.0f} ips")
+
+        simp = snap.get("sim") or {}
+        if simp.get("connected"):
+            camst = simp.get("camera_state")
+            if camst == 2:
+                self.chip_sim.set_state("Sim : cockpit", COLORS["GREEN"])
+            elif camst is None:
+                self.chip_sim.set_state("Sim : connecté", COLORS["GREEN"])
+            else:
+                self.chip_sim.set_state("Sim : hors cockpit", COLORS["AMBER"])
+            tip = str(simp.get("title") or "MSFS")
+            if simp.get("sim_paused"):
+                tip += " · sim en pause"
+            self.chip_sim.setToolTip(tip)
+        else:
+            self.chip_sim.set_state("Sim : hors ligne", COLORS["MUTED"])
+            self.chip_sim.setToolTip(str(simp.get("error") or "SimConnect inactif"))
 
         err = str(snap.get("error") or "")
         if err:

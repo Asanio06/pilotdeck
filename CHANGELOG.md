@@ -3,6 +3,32 @@
 Le format suit [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) et
 [SemVer](https://semver.org/lang/fr/).
 
+## [0.4.0] — 2026-12-31
+
+### Ajouté
+- **SimConnect (optionnel, ctypes maison)** — `pilotdeck/simconnect.py` : lecture de
+  `CAMERA STATE`, `TITLE` et de l'évènement système `Pause` (client SimConnect minimal,
+  reconnexion auto, aucune écriture dans le sim).
+- **Auto-pause hors cockpit** : suivi suspendu dans les menus / world map / vues externes /
+  drone / hangar et quand le sim est en pause ; reprise automatique dans le cockpit
+  (anti-rebond 0,4 s, recalage neutre). Nouveau réglage `autopause` (défaut activé) et
+  toggle « Pause auto hors cockpit » dans la carte Avancé.
+- **Chip d'état « Sim »** dans l'en-tête (`cockpit` / `hors cockpit` / `hors ligne`,
+  infobulle = titre de l'avion).
+- Découverte de `SimConnect.dll` (SDK MSFS, `%MSFS_SDK%`, Steam, dossier de l'app,
+  `%LOCALAPPDATA%\PilotDeck`, variable `PILOTDECK_SIMCONNECT` ou réglage `simconnect_dll`).
+- 5 tests SimConnect (parsing des paquets RECV_SIMOBJECT_DATA / RECV_EVENT / QUIT,
+  état caméra, titre, politique d'auto-pause).
+
+### Corrigé (CI / exécutable Windows)
+- `pytest` en CI : `pythonpath = ["."]` + `python -m pytest` ; installation de `libegl1`
+  et `libgl1` pour MediaPipe sur Ubuntu.
+- Auto-test du binaire gelé sous Windows :
+  - `≈` provoquait `UnicodeEncodeError` (console cp1252) → stdio forcé UTF-8 + remplacement ;
+  - le contrôle NPClient64 attendait `rc == 1` alors que `NP_GetData` renvoie `0`
+    (`NPCLIENT_STATUS_OK`) → corrigé ; un contrôle `data.status == 0` en plus.
+- Le job Windows produit maintenant l'exécutable et l'attache à la release.
+
 ## [0.3.0] — 2026-12-31
 
 Retour du premier test Windows (Brio 4K + MSFS 2024) : l'app se lançait, mais les
@@ -72,3 +98,4 @@ Première version utilisable.
 
 [0.2.0]: https://github.com/Asanio06/pilotdeck/releases/tag/v0.2.0
 [0.3.0]: https://github.com/Asanio06/pilotdeck/releases/tag/v0.3.0
+[0.4.0]: https://github.com/Asanio06/pilotdeck/releases/tag/v0.4.0

@@ -174,3 +174,27 @@ _run (traitement)                         _writer_loop (sortie)
 `ui/theme.py` : palette papier/encre/orange + QSS (Template). Contrastes calculés :
 encre sur carte 15,4:1 ; textes secondaires 4,8:1 ; accent texte #B9420A 5,5:1 ; blanc sur
 bouton primaire #B9420A 5,5:1. Les widgets peints (cadran, logo, toggles) lisent `COLORS`.
+
+
+## 11. SimConnect & auto-pause (0.4.0)
+
+```
+SimConnectClient (thread dédié, ctypes WinDLL)
+  SimConnect_Open("PilotDeck", NULL, 0, NULL, -1 /*LOCAL*/)
+  AddToDataDefinition 1: CAMERA STATE (INT32, Enum)
+  AddToDataDefinition 2: TITLE        (STRING256, NULL)
+  SubscribeToSystemEvent 1: "Pause"
+  RequestDataOnSimObject REQ 1/2 @ 1 Hz
+  boucle: SimConnect_GetNextDispatch → parse_dispatch (struct <III…)
+          id 8/9 = données, id 4 = évènement, id 3 = QUIT, id 1 = exception
+          rien reçu depuis 8 s → reconnexion ; Open échoue → retry 2,5 s
+```
+
+- `Engine._run` appelle `_update_auto_pause(now)` à chaque tour :
+  `should_auto_pause(autopause, connected, camera_state, sim_paused)` → anti-rebond 0,4 s →
+  `want = manual_paused or auto_applied` → `pipeline.pause()/resume()`.
+- `F10` ne bascule que le drapeau **manuel** ; l'auto-pause a son propre libellé
+  (« Pause auto (hors cockpit) ») pour que le bouton ne mente pas.
+- `parse_dispatch`, `parse_camera_state`, `parse_title`, `should_auto_pause` sont purs et
+  testés sur Linux (aucun DLL requis).
+- Le client ne fait **aucune écriture** dans le sim (lecture seule).

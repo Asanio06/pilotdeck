@@ -2,7 +2,7 @@
 
 ## Automatisé (à chaque push, CI GitHub Actions)
 
-### Linux (`pytest`, 33 tests)
+### Linux (`pytest`, 38 tests)
 - `tests/test_core.py` : Pose, One-Euro, paramètres de fluidité, FSM de suivi,
   deadzone, limite douce, mapping, pipeline (auto-neutre, échelon, perte de visage,
   pause/reprise sans saut, recentrage, **vitesse estimée**, **extrapolation plafonnée**).
@@ -69,3 +69,10 @@
 - [ ] Caméra : lire « Caméra 1280×720 · 60 ips » dans le bandeau (sinon l'app est retombée
       sur 640×480@60 ou 720p@30 — le noter).
 - [ ] Statistiques : Inférence < 15 ms et ips ≥ 50 sur le PC cible.
+
+## 0.4.0
+
+- `tests/test_simconnect.py` : parsing RECV_SIMOBJECT_DATA (int + string), RECV_EVENT,
+  RECV_QUIT, buffers invalides, politique `should_auto_pause` (offs, déconnecté, cockpit,
+  états hors cockpit 3/4/12/13/21/24, état inconnu, sim en pause).
+- Auto-test gelé Windows : 19/19 (voir job « Release »).

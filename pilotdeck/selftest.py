@@ -184,8 +184,10 @@ def _check_windows(report: Report) -> None:
         exp_yaw = math.radians(10.0) * 16383.0 / math.pi
         exp_pitch = math.radians(5.0) * 16383.0 / math.pi
         exp_tx = 25.0 * 16383.0 / 500.0
-        ok = (rc == 1 and abs(data.yaw - exp_yaw) < 20 and abs(data.pitch - exp_pitch) < 20
-              and abs(data.tx - exp_tx) < 20 and abs(data.roll) > 0)
+        # opentrack npclient : NP_GetData renvoie NPCLIENT_STATUS_OK (0) si des données sont
+        # présentes, NPCLIENT_STATUS_DISABLED (1) si la pose est nulle.
+        ok = (rc == 0 and abs(data.yaw - exp_yaw) < 20 and abs(data.pitch - exp_pitch) < 20
+              and abs(data.tx - exp_tx) < 20 and abs(data.roll) > 0 and data.status == 0)
         report.add("lecture par NPClient64.NP_GetData", ok,
                    f"rc={rc} yaw={data.yaw:.0f}/{exp_yaw:.0f} pitch={data.pitch:.0f}/"
                    f"{exp_pitch:.0f} tx={data.tx:.0f}/{exp_tx:.0f}")
