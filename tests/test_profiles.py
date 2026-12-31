@@ -71,3 +71,22 @@ def test_joystick_binding_format_parse():
     assert parse_binding([-1, 2]) is None
     assert parse_binding([0, 99]) is None
     assert parse_binding("1,5") is None
+
+
+def test_export_import_profiles_roundtrip():
+    from pilotdeck.profiles import export_profiles, import_profiles
+    a = Settings(profiles={"A320": {"sensitivity": 1.9, "expo": 0.3, "invert_yaw": True}})
+    txt = export_profiles(a)
+    b = Settings()
+    n, err = import_profiles(b, txt)
+    assert (n, err) == (1, "")
+    assert b.profiles["A320"]["sensitivity"] == 1.9
+    assert b.profiles["A320"]["invert_yaw"] is True
+    # fichier brut sans enveloppe accepté
+    n, err = import_profiles(b, '{"C172": {"smoothing": 55}}')
+    assert (n, err) == (1, "")
+    assert b.profiles["C172"]["smoothing"] == 55.0
+    # erreurs
+    assert import_profiles(b, "pas du json")[0] == 0
+    assert import_profiles(b, "[1,2,3]")[1]
+    assert import_profiles(b, '{"x": "y"}')[1]

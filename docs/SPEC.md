@@ -1,4 +1,4 @@
-# Spécification — PilotDeck 0.5.2
+# Spécification — PilotDeck 0.6.0
 
 > Head tracking webcam pour Microsoft Flight Simulator 2020 / 2024.
 > Ce document fixe le périmètre de la version 0.2.0 (« première version utilisable »),
@@ -210,3 +210,16 @@ sans laisser de trace dans le registre à la fermeture.
 | FR-49 | Watchdog : débit réel < 60 % de l'annoncé après 5 s → une renégociation (+ note) | revue `CameraStream.run` |
 | FR-50 | Journal des essais caméra dans `camera.log` et dans le Diagnostic | revue `_write_notes`, `DiagnosticsDialog` |
 | FR-51 | Sliders peints maison (`FlatSlider`) : poignet rond fermé, remplissage/restant propres, clic direct, molette, virgule décimale | capture zoom×2 + revue |
+
+
+---
+
+## 14. Ajouts 0.6.0 — journal, échange de profils, autostart, latence
+
+| ID | Exigence | Vérification |
+|---|---|---|
+| FR-52 | Journal `pilotdeck.log` (rotation > 1 Mo) + `--verbose`/`PILOTDECK_VERBOSE` ; jamais d'exception | `tests/test_log.py` |
+| FR-53 | Export/import des profils (JSON, fusion, champs inconnus ignorés, erreurs explicites) | `test_export_import_profiles_roundtrip` |
+| FR-54 | exe.xml : `enable` ajoute un unique bloc `<Launch.Addon>` PilotDeck (sauvegarde `.bak`, XML validé, encodage conservé), `disable` le retire, `enable` refuse un XML sans `</SimBase.Document>` | `tests/test_msfs_exe.py` |
+| FR-55 | Toggle « Lancer avec MSFS (exe.xml) » : désactivé sans exe.xml (message), resynchronisé sur l'état réel du fichier | script offscreen + revue `_on_autostart` |
+| FR-56 | Latence mesurée (âge capture→écriture, EMA 0,9/0,1) affichée dans les stats | revue `_writer_loop` + UI |

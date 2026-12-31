@@ -3,6 +3,21 @@
 Le format suit [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) et
 [SemVer](https://semver.org/lang/fr/).
 
+## [0.6.0] — 2026-12-31
+
+### Ajouté
+- `log.py` : journal fichier `pilotdeck.log` (rotation 1 Mo), `--verbose` / `PILOTDECK_VERBOSE`,
+  journal dans le Diagnostic (`tail`), évènements loggés (démarrage, caméra, SimConnect, profils).
+- `msfs_exe.py` : bloc `<Launch.Addon>` PilotDeck dans exe.xml (Store/Steam) — activation
+  idempotente avec sauvegarde `.bak`, validation XML, conservation de l'encodage ; toggle
+  « Lancer avec MSFS (exe.xml) » dans Réglages avancés.
+- `profiles.export_profiles/import_profiles` + boutons Exporter/Importer dans Réglages avancés.
+- Latence mesurée (âge capture→écriture, EMA) affichée dans la ligne stats (« Lat X ms »).
+- Confirmation avant « Réinitialiser les réglages ».
+
+### Tests
+- `tests/test_log.py`, `tests/test_msfs_exe.py`, import/export profils → 53 tests.
+
 ## [0.5.2] — 2026-12-31
 
 ### Corrigé
@@ -144,3 +159,4 @@ Première version utilisable.
 [0.5.0]: https://github.com/Asanio06/pilotdeck/releases/tag/v0.5.0
 [0.5.1]: https://github.com/Asanio06/pilotdeck/releases/tag/v0.5.1
 [0.5.2]: https://github.com/Asanio06/pilotdeck/releases/tag/v0.5.2
+[0.6.0]: https://github.com/Asanio06/pilotdeck/releases/tag/v0.6.0

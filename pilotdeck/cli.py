@@ -56,7 +56,14 @@ def _main(argv: list[str] | None = None) -> int:
     parser.add_argument("--image", default=None, help="image de test pour --self-test")
     parser.add_argument("--json", default=None, help="écrit le rapport de --self-test en JSON")
     parser.add_argument("--no-gui", action="store_true", help="n'ouvre pas l'interface")
+    parser.add_argument("--verbose", "-v", action="store_true",
+                        help="journal détaillé dans pilotdeck.log (aussi : PILOTDECK_VERBOSE=1)")
     args = parser.parse_args(argv)
+
+    import os as _os
+    if args.verbose or str(_os.environ.get("PILOTDECK_VERBOSE", "")).lower() in ("1", "true", "yes"):
+        from .log import set_verbose
+        set_verbose(True)
 
     if args.version:
         from . import __version__

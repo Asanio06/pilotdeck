@@ -2,7 +2,7 @@
 
 ## Automatisé (à chaque push, CI GitHub Actions)
 
-### Linux (`pytest`, 47 tests)
+### Linux (`pytest`, 53 tests)
 - `tests/test_core.py` : Pose, One-Euro, paramètres de fluidité, FSM de suivi,
   deadzone, limite douce, mapping, pipeline (auto-neutre, échelon, perte de visage,
   pause/reprise sans saut, recentrage, **vitesse estimée**, **extrapolation plafonnée**).
@@ -99,3 +99,11 @@
   `_measure_fps` sur caméra factice 100 ips (sortie anticipée), 12 ips, morte.
 - Recette : bouton Diagnostic → section Caméra (format, annoncé, mesuré, essais) ;
   vérifier que le chip caméra affiche un débit mesuré cohérent (≈60 sur Brio en 720p60).
+
+## 0.6.0
+- `tests/test_log.py` : écriture + mode verbeux + rotation > 1 Mo.
+- `tests/test_msfs_exe.py` : enable/disable/idempotence/backup, préservation des autres
+  addons, refus d'un XML inconnu, `launch_command()` pythonw → `-m pilotdeck`.
+- `tests/test_profiles.py` : export/import (enveloppe, carte brute, erreurs).
+- Manuel Windows : cocher « Lancer avec MSFS (exe.xml) » → vérifier le bloc dans exe.xml et
+  `exe.xml.pilotdeck.bak`; lancer MSFS → PilotDeck démarre avec lui.

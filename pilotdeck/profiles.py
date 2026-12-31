@@ -7,6 +7,8 @@ l'UI sont ré-enregistrées dans le profil actif (autosave, cf. Engine).
 
 from __future__ import annotations
 
+import json
+
 #: champs mémorisés par avion (ni caméra, ni hotkeys, ni SimConnect)
 PROFILE_FIELDS = (
     "sensitivity", "smoothing", "deadzone_deg", "roll_gain", "trans_gain", "expo",
@@ -66,4 +68,44 @@ def switch_aircraft(settings, title: str) -> dict:
     return {"title": title, "applied": bool(applied), "changed": True}
 
 
-__all__ = ["PROFILE_FIELDS", "snapshot", "apply_profile", "switch_aircraft"]
+def export_profiles(settings) -> str:
+    """Sérialise tous les profils d'avion en JSON (format versionné)."""
+    data = {"pilotdeck_profiles": 1, "profiles": dict(getattr(settings, "profiles", {}) or {})}
+    return json.dumps(data, ensure_ascii=False, indent=2, sort_keys=True)
+
+
+def import_profiles(settings, text: str) -> tuple[int, str]:
+    """Fusionne des profils depuis un JSON. Renvoie (nombre importé, message d'erreur vide si ok)."""
+    try:
+        data = json.loads(text)
+    except Exception as exc:
+        return 0, f"JSON invalide : {exc}"
+    if isinstance(data, dict) and isinstance(data.get("profiles"), dict):
+        profs = data["profiles"]
+    else:
+        profs = data
+    if not isinstance(profs, dict):
+        return 0, "format inattendu (objet 'profiles' attendu)"
+    n = 0
+    for title, prof in profs.items():
+        if not isinstance(title, str) or not title.strip() or not isinstance(prof, dict):
+            continue
+        clean = {}
+        for k in PROFILE_FIELDS:
+            if k in prof:
+                try:
+                    clean[k] = bool(prof[k]) if k.startswith("invert_") else float(prof[k])
+                except (TypeError, ValueError):
+                    continue
+        if clean:
+            if not isinstance(getattr(settings, "profiles", None), dict):
+                settings.profiles = {}
+            settings.profiles[title.strip()] = clean
+            n += 1
+    if n == 0:
+        return 0, "aucun profil exploitable dans le fichier"
+    return n, ""
+
+
+__all__ = ["PROFILE_FIELDS", "snapshot", "apply_profile", "switch_aircraft",
+           "export_profiles", "import_profiles"]

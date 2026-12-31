@@ -41,7 +41,7 @@ class FakeEngine:
         self.pipeline = FakePipeline()
         self.state = dict(state="tracking", has_face=True,
                           out=(24.6, -7.3, 3.1, 12.0, -4.0, 18.0), rel=(9.4, -3.4, 3.1, 12.0, -4.0, 18.0),
-                          jitter=0.04, inference_ms=6.2, fps_proc=59.0, paused=False,
+                          jitter=0.04, inference_ms=6.2, fps_proc=59.0, latency_ms=14.0, paused=False,
                           manual_paused=False, auto_paused=False,
                           sim={"connected": True, "camera_state": 2, "sim_paused": False,
                                "title": "Cessna 172 Skyhawk", "error": "", "dll": "",

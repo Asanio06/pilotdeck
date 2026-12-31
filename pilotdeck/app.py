@@ -21,7 +21,9 @@ from .camera import CameraStream, Frame
 from .core.pose import Pose, extrapolate
 from .output.freetrack import NullWriter, make_writer
 from .output.hook import HookManager
+from . import __version__
 from .joystick import JoystickBinder
+from .log import log
 from .pipeline import Pipeline
 from .pose.landmarker import HeadLandmarker
 from .profiles import snapshot as profile_snapshot, switch_aircraft
@@ -97,9 +99,13 @@ class Engine:
             "started_at": time.time(),
         }
         self._fps_stamps: list[float] = []
+        self._lat_ema = 0.0
+        self._sim_connected_prev = False
+        self._sim_state_prev: object = None
 
     # ------------------------------------------------------------- cycle de vie
     def start(self) -> None:
+        log(f"PilotDeck {__version__} — démarrage")
         self.hook.ensure_bridge_dir(self.bridge_source_dir)
         try:
             self.hook.install()
@@ -112,6 +118,12 @@ class Engine:
         self.camera.start()
         try:
             self.camera.wait_ready(8.0)
+            st = self.camera.status()
+            if st.get("opened"):
+                log(f"caméra {st.get('width')}×{st.get('height')} ({st.get('backend')}) — "
+                    f"{float(st.get('measured_fps') or 0):.0f} ips mesurés")
+            else:
+                log(f"caméra indisponible : {st.get('error')}")
         except Exception:
             pass
         self.sim.start()
@@ -186,6 +198,8 @@ class Engine:
             self._profile_applied = bool(res["applied"])
             self._profile_stamp += 1
             self._profile_save_t = now
+            log(f"profil avion : {res['title']} "
+                f"({'appliqué' if res['applied'] else 'nouveau'})")
         elif title and now - self._profile_save_t >= 1.0:
             try:
                 self.settings.profiles[title] = profile_snapshot(self.settings)
@@ -236,6 +250,10 @@ class Engine:
         if want != self.pipeline.paused:
             self.set_paused(want)
         self._update_profile(now)
+        connected = bool(simst.get("connected"))
+        if connected != self._sim_connected_prev:
+            self._sim_connected_prev = connected
+            log("SimConnect connecté" if connected else "SimConnect déconnecté")
         with self._status_lock:
             self._status["auto_paused"] = self._auto_applied
             self._status["manual_paused"] = self._manual_paused
@@ -261,6 +279,8 @@ class Engine:
                 else:
                     age = t0 - ts
                     if 0.0 < age <= EXTRAPOLATION_MAX_AGE:
+                        self._lat_ema = (age * 1000.0 if self._lat_ema <= 0.0
+                                         else self._lat_ema * 0.9 + age * 1000.0 * 0.1)
                         pose = extrapolate(pose, vel, age, EXTRAPOLATION_HORIZON)
                     self.writer.write(pose, cam=(cw, ch))
             except Exception as exc:
@@ -346,6 +366,7 @@ class Engine:
                     "fps_proc": fps,
                     "bridge_ok": self.hook.is_ours(),
                     "box": getattr(self.landmarker, "last_box", None),
+                    "latency_ms": float(self._lat_ema),
                     "writer": getattr(self.writer, "name", "null"),
                 })
 

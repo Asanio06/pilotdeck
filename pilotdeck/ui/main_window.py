@@ -6,6 +6,7 @@ import contextlib
 import io
 import sys
 from functools import partial
+from pathlib import Path
 
 from PySide6.QtCore import QRectF, Qt, QTimer, Signal
 from PySide6.QtGui import QColor, QFont, QIcon, QPainter
@@ -339,8 +340,17 @@ class MainWindow(GradientRoot):
         self.dial.deadzone_deg = float(s.deadzone_deg)
         self.dial.update()
 
-    def _reset_profile_fields(self) -> None:
+    def _reset_profile_fields(self, confirm: bool = True) -> None:
         """Remet les réglages de suivi aux valeurs d'usine (caméra, touches, Sim inchangés)."""
+        if confirm:
+            from PySide6.QtWidgets import QMessageBox
+            r = QMessageBox.question(
+                self, "PilotDeck",
+                "Réinitialiser les réglages de suivi aux valeurs d'usine ?\n"
+                "(sensibilité, fluidité, zone morte, gains, expo, inversions — "
+                "le profil de l'avion actif est réécrit.)")
+            if r != QMessageBox.StandardButton.Yes:
+                return
         defaults = Settings()
         for k in PROFILE_FIELDS:
             setattr(self.settings, k, getattr(defaults, k))
@@ -349,6 +359,66 @@ class MainWindow(GradientRoot):
             self.settings.profiles[title] = profile_snapshot(self.settings)
         self._refresh_controls()
         self._schedule_save()
+
+    def _sync_autostart_toggle(self) -> None:
+        dlg = self.adv_dialog
+        if dlg is None:
+            return
+        sw = dlg.tgl_autostart.switch
+        sw.blockSignals(True)
+        sw.setChecked(_autostart_enabled())
+        sw.blockSignals(False)
+
+    def _on_autostart(self, checked: bool) -> None:
+        from PySide6.QtWidgets import QMessageBox
+        from ..msfs_exe import disable, enable, find_exe_xml
+        xml = find_exe_xml()
+        if xml is None:
+            QMessageBox.information(
+                self, "PilotDeck",
+                "exe.xml de MSFS 2024 introuvable.\nLancez MSFS au moins une fois "
+                "(version Store ou Steam) pour qu'il crée ce fichier.")
+            self._sync_autostart_toggle()
+            return
+        ok, msg = enable(xml) if checked else disable(xml)
+        if not ok:
+            QMessageBox.warning(self, "PilotDeck", msg)
+        self._sync_autostart_toggle()
+
+    def _export_profiles(self) -> None:
+        from PySide6.QtWidgets import QFileDialog, QMessageBox
+        from ..profiles import export_profiles
+        path, _ = QFileDialog.getSaveFileName(self, "Exporter les profils",
+                                              "pilotdeck-profils.json", "JSON (*.json)")
+        if not path:
+            return
+        try:
+            Path(path).write_text(export_profiles(self.settings), encoding="utf-8")
+        except Exception as exc:
+            QMessageBox.warning(self, "PilotDeck", f"Export impossible : {exc}")
+            return
+        n = len(self.settings.profiles or {})
+        QMessageBox.information(self, "PilotDeck", f"{n} profil(s) exporté(s).")
+
+    def _import_profiles(self) -> None:
+        from PySide6.QtWidgets import QFileDialog, QMessageBox
+        from ..profiles import import_profiles
+        path, _ = QFileDialog.getOpenFileName(self, "Importer des profils", "",
+                                              "JSON (*.json)")
+        if not path:
+            return
+        try:
+            text = Path(path).read_text(encoding="utf-8")
+        except Exception as exc:
+            QMessageBox.warning(self, "PilotDeck", f"Lecture impossible : {exc}")
+            return
+        n, err = import_profiles(self.settings, text)
+        if err:
+            QMessageBox.warning(self, "PilotDeck", f"Import refusé : {err}")
+            return
+        self._refresh_controls()
+        self._schedule_save()
+        QMessageBox.information(self, "PilotDeck", f"{n} profil(s) importé(s).")
 
     def _open_advanced(self) -> None:
         if self.adv_dialog is None:
@@ -425,8 +495,8 @@ class MainWindow(GradientRoot):
             self.lbl_cam_info.setText(cam.get("error") or "—")
 
         self.lbl_stats.setText(
-            f"Jitter {snap['jitter']:.2f}°  ·  Inférence {snap['inference_ms']:.1f} ms"
-            f"  ·  {snap['fps_proc']:.0f} ips")
+            f"Jitter {snap['jitter']:.2f}°  ·  Inf {snap['inference_ms']:.1f} ms"
+            f"  ·  {snap['fps_proc']:.0f} ips  ·  Lat {float(snap.get('latency_ms', 0.0)):.0f} ms")
 
         prof = snap.get("profile") or {}
         stamp = int(prof.get("stamp") or 0)
@@ -785,6 +855,13 @@ class DiagnosticsDialog(QDialog):
                 text = "\n".join(lines) + "\n\n" + text
             except Exception:
                 pass
+        try:
+            from ..log import tail as _log_tail
+            jt = _log_tail(40)
+            if jt:
+                text += "\n\nJournal (40 dernières lignes) :\n" + jt
+        except Exception:
+            pass
         self.edit.setPlainText(text)
 
     def _copy(self) -> None:
@@ -839,10 +916,30 @@ class AdvancedDialog(QDialog):
                            "Sans SimConnect : réglage ignoré.", size=11, color=COLORS["FAINT"])
         ahint.setWordWrap(True)
         v.addWidget(ahint)
+        self.tgl_autostart = ToggleCell("Lancer avec MSFS (exe.xml)", _autostart_enabled())
+        self.tgl_autostart.setToolTip(
+            "Ajoute un bloc PilotDeck dans exe.xml (MSFS Store/Steam) : MSFS démarrera "
+            "PilotDeck en même temps que lui. Nécessite l'exécutable Windows.")
+        self.tgl_autostart.toggled.connect(win._on_autostart)
+        v.addWidget(self.tgl_autostart)
+        prow = QHBoxLayout()
+        prow.setSpacing(8)
+        btn_exp = QPushButton("Exporter les profils…")
+        btn_exp.setObjectName("ghost")
+        btn_exp.setCursor(Qt.CursorShape.PointingHandCursor)
+        btn_exp.clicked.connect(win._export_profiles)
+        btn_imp = QPushButton("Importer des profils…")
+        btn_imp.setObjectName("ghost")
+        btn_imp.setCursor(Qt.CursorShape.PointingHandCursor)
+        btn_imp.clicked.connect(win._import_profiles)
+        prow.addWidget(btn_exp)
+        prow.addWidget(btn_imp)
+        prow.addStretch(1)
+        v.addLayout(prow)
         v.addStretch(1)
         row = QHBoxLayout()
         reset_btn = QPushButton("Réinitialiser les réglages")
-        reset_btn.setObjectName("link")
+        reset_btn.setObjectName("ghost")
         reset_btn.setCursor(Qt.CursorShape.PointingHandCursor)
         reset_btn.clicked.connect(win._reset_profile_fields)
         row.addWidget(reset_btn)
@@ -858,6 +955,7 @@ class AdvancedDialog(QDialog):
         win.sl_trans = self.sl_trans
         win.sl_expo = self.sl_expo
         win.tgl_autopause = self.tgl_autopause
+        win.tgl_autostart = self.tgl_autostart
 
     def refresh(self) -> None:
         s = self._win.settings
@@ -929,6 +1027,15 @@ class JoyCaptureDialog(QDialog):
         self._timer.stop()
         self.cleared = True
         self.accept()
+
+
+def _autostart_enabled() -> bool:
+    try:
+        from ..msfs_exe import find_exe_xml, is_enabled
+        xml = find_exe_xml()
+        return bool(xml and is_enabled(xml))
+    except Exception:
+        return False
 
 
 # --------------------------------------------------------------- capture touche

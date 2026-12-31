@@ -142,6 +142,12 @@ class CameraStream(threading.Thread):
             path.write_text("\n".join(self._notes) + "\n", encoding="utf-8")
         except Exception:
             pass
+        try:
+            from .log import log
+            for note in self._notes:
+                log("caméra: " + note, verbose=True)
+        except Exception:
+            pass
 
     def _set_actual(self, w: int, h: int, fps: float, backend: str, measured: float) -> None:
         with self._lock:

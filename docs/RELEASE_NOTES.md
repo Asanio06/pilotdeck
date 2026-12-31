@@ -1,35 +1,37 @@
-# PilotDeck v0.5.2 — correctif caméra (ips) + sliders
-
-Retour terrain : « la caméra marque 10 ips alors que j'ai une Brio 4K 60 fps » et
-« imperfections visuelles sur les sliders ». Corrigé.
+# PilotDeck v0.6.0 — journal, profils import/export, démarrage avec MSFS, latence
 
 ## Télécharger
-- **`PilotDeck-v0.5.2-windows-x64.zip`** — exécutable Windows (dézipper, `PilotDeck.exe`).
-- `PilotDeck-v0.5.2-windows-x64-portable.zip` — variante Python embarqué (plan B).
+- **`PilotDeck-v0.6.0-windows-x64.zip`** — exécutable Windows (dézipper, `PilotDeck.exe`).
+- `PilotDeck-v0.6.0-windows-x64-portable.zip` — variante Python embarqué (plan B).
 - `SHA256SUMS.txt`, `selftest.json`.
 
-## Caméra — pourquoi 10 ips et ce qui change
-- **Cause** : la mesure des ips se faisait pendant l'import de MediaPipe (qui monopolise
-  Python) → les formats 60 ips étaient mesurés à ~10 et rejetés ; l'ancienne règle
-  « fps ≤ 30 → accepté sans mesure » retombait ensuite sur un format qui ne tenait pas
-  ses promesses.
-- **Correctifs** :
-  - la caméra négocie **seule** avant que MediaPipe ne se charge ;
-  - mesure : 2 images de chauffe jetées, chrono entre la 1re et la Nème image (grab sans
-    décodage), sortie anticipée à 6 images, fenêtre 0,9 s ;
-  - **plus aucun format accepté sans mesure** : seuil = 80 % de la cible (60 → 48, 30 → 24) ;
-    repli = meilleur mesuré ;
-  - **watchdog** : si le débit réel reste < 60 % de l'annoncé au bout de 5 s → une renégociation ;
-  - **journal** : chaque essai (backend, format, annoncé, mesuré) est listé dans
-    **Diagnostic** et dans `%APPDATA%\PilotDeck\camera.log`.
-- Lecture du chip : `Caméra 1280×720 · 59 ips` = débit **mesuré** en direct.
+## Nouveautés
 
-## Sliders — dessin maison
-- Nouveau `FlatSlider` peint à la main (piste arrondie, remplissage accent, poignet rond
-  complet + halo discret) : le rendu QSS/Fusion clippait le haut du poignet (cercle ouvert).
-- Clic direct sur la piste = saut à la valeur, molette = ±2 %, piste restante plus contrastée,
-  virgule décimale française (« 2,6× », « 1,5° »).
+### Journal fichier + mode verbeux
+- `%APPDATA%\PilotDeck\pilotdeck.log` : démarrage, caméra choisie (format + ips mesurés),
+  état SimConnect, changement de profil avion, erreurs. Rotation simple à 1 Mo.
+- **`--verbose`** (ou `PILOTDECK_VERBOSE=1`) : ajoute le détail (tous les essais caméra,
+  chaque note). Le Diagnostic affiche les 40 dernières lignes du journal.
+- (`camera.log` reste dédié aux essais de négociation.)
 
-## Tests
-- 47 tests (nouveaux : seuil fps, mesure de débit sur caméra factice rapide/lente/morte).
-- Auto-test gelé : 19/19.
+### Import / export des profils d'avion
+- Fenêtre Réglages avancés → **Exporter les profils…** / **Importer des profils…** (JSON).
+- Export : `{"pilotdeck_profiles": 1, "profiles": {...}}` ; import tolère aussi une simple
+  carte { "C172": {...} }, ne garde que les champs connus, fusionne sans écraser le reste.
+
+### Démarrage automatique avec MSFS (exe.xml)
+- Toggle **« Lancer avec MSFS (exe.xml) »** dans Réglages avancés : ajoute un bloc
+  `<Launch.Addon>` PilotDeck dans l'exe.xml Store (`%LOCALAPPDATA%\Packages\Microsoft.Limitless_8wekyb3d8bbwe\LocalCache\`) ou Steam (`%APPDATA%\Microsoft Flight Simulator 2024\`).
+- Écriture idempotente (un seul bloc), sauvegarde `exe.xml.pilotdeck.bak`, XML relu avant
+  écriture, encodage d'origine conservé (Windows-1252), retrait propre en décochant.
+- Portée : exe gelé → `PilotDeck.exe` ; portable → `pythonw.exe -m pilotdeck`.
+
+### Latence affichée
+- Nouvelle mesure dans la ligne de stats : **« Lat 14 ms »** = âge réel de la pose écrite
+  dans FT_SharedMem (capture → inférence → écriture), moyenne glissante. Permet de voir
+  l'effet de la Fluidité et de l'Expo en direct.
+
+### Divers
+- « Réinitialiser les réglages » : confirmation avant remise aux valeurs d'usine + bouton stylé.
+- Issues backlog clôturées : auto-pause SimConnect, profils avion, hotkeys/manette, overlay visage.
+- 53 tests (log/journal, exe.xml enable/disable/idempotent/refus, import/export profils).
