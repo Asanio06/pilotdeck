@@ -3,6 +3,19 @@
 Le format suit [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) et
 [SemVer](https://semver.org/lang/fr/).
 
+## [0.28.0] — 2026-12-31
+
+### Corrigé — gel au repos : plus de freeze en mouvement lent
+- « Le lissage est nul… quand je bouge la tête doucement ça freeze régulièrement » : la 0.27
+  gelait jusqu'à ~2 °/s et la veille douce (τ 0,30 s dès < 8 °/s) retardait les panoramiques.
+- **Veille douce supprimée** : en mouvement, sortie = pose exacte (comportement 0.17).
+- **Gel** : pose stable dans **0,35°** pendant **0,30 s** (⇒ < ~1,2 °/s) → sortie figée ;
+  dégel à **0,6°** avec offset doux τ 0,06 s ; panoramique 2 °/s : 0 trame gelée (simulation
+  pipeline) ; 1,5 °/s : jamais gelé, sortie exacte.
+- Mesures : gel à **0,32 s** pour σ_in 0,15/0,3/0,5° ; sortie constante ensuite.
+- Libellé « Gel au repos (viser/cliquer) » (OFF par défaut) ; journal `gel au repos : …`.
+- `tests/test_hold.py` réécrit (8 tests) → **128 tests**.
+
 ## [0.27.0] — 2026-12-31
 
 ### Ajouté — gel de précision dans la veille douce (viser/cliquer un bouton)
@@ -454,3 +467,4 @@ Première version utilisable.
 [0.25.1]: https://github.com/Asanio06/pilotdeck/releases/tag/v0.25.1
 [0.26.0]: https://github.com/Asanio06/pilotdeck/releases/tag/v0.26.0
 [0.27.0]: https://github.com/Asanio06/pilotdeck/releases/tag/v0.27.0
+[0.28.0]: https://github.com/Asanio06/pilotdeck/releases/tag/v0.28.0

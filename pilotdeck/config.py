@@ -36,7 +36,7 @@ class Settings:
     deadzone_deg: float = 0.4        # zone morte radiale soustractive (0,4° ≈ 1° de vue à gain 2,6)
     sensitivity: float = 2.6         # gain yaw (pitch = 0.8x)
     amplitude: float = 1.0           # multiplicateur de débattement global (tous les axes)
-    still_hold: bool = False         # lissage renforcé au repos « doux » (opt-in, défaut OFF)
+    still_hold: bool = False         # gel au repos (viser/cliquer), opt-in, défaut OFF
 
     # avancés
     roll_gain: float = 0.8

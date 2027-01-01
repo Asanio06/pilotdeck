@@ -295,7 +295,7 @@ class MainWindow(GradientRoot):
         self._schedule_save()
         try:
             from ..log import log
-            log(f"lissage renforcé au repos : {'activé (doux)' if checked else 'désactivé'}")
+            log(f"gel au repos : {'activé' if checked else 'désactivé'}")
         except Exception:
             pass
 
@@ -1037,13 +1037,14 @@ class AdvancedDialog(QDialog):
             hint="Multiplie le débattement de tous les axes (coins du poste : 1,4–2,0 en A320)")
         self.sl_amp.valueChanged.connect(win._on_amplitude)
         v.addWidget(self.sl_amp)
-        self.tgl_hold = ToggleCell("Lissage renforcé au repos (doux)",
+        self.tgl_hold = ToggleCell("Gel au repos (viser/cliquer)",
                                    bool(getattr(s, "still_hold", False)))
         self.tgl_hold.setToolTip(
-            "Option (désactivée par défaut, comportement d'origine) : au repos, la sortie suit "
-            "la pose avec un lissage très doux (τ 0,30 s), puis se **gèle exactement** après "
-            "~0,3 s de fixation (viser/cliquer un bouton sans tremblement). Le mouvement "
-            "repart immédiatement, le petit retard rattrapé en douceur (τ 0,06 s).")
+            "Option (désactivée par défaut, comportement d'origine). En mouvement : rien ne "
+            "change (aucune latence, aucune douceur ajoutée). Immobile ~0,3 s : la vue se "
+            "**gèle exactement** pour viser/cliquer un bouton sans tremblement. Bouger à "
+            "nouveau (> 0,6°) : ça repart, sans saut. Un panoramique lent (> 1,2 °/s) ne gèle "
+            "jamais.")
         self.tgl_hold.toggled.connect(win._on_still_hold)
         v.addWidget(self.tgl_hold)
         self.tgl_autopause = ToggleCell("Pause auto hors cockpit",

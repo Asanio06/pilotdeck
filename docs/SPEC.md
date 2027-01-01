@@ -1,4 +1,4 @@
-# Spécification — PilotDeck 0.27.0
+# Spécification — PilotDeck 0.28.0
 
 > Head tracking webcam pour Microsoft Flight Simulator 2020 / 2024.
 > Ce document fixe le périmètre de la version 0.2.0 (« première version utilisable »),
@@ -494,3 +494,14 @@ sans effet (15,4 ms) → ROI crop abandonné, piste GPU retenue.
 | FR-148 | Dégel : écart > **1,0° tête** ou vitesse > 18 °/s ; reprise par offset doux τ 0,06 s (pas de saut) | `test_freeze_after_fixation_and_break_on_move` |
 | FR-149 | Aucun gel pendant un mouvement continu : geste rapide → jamais gelé ; panoramique lent 3 °/s jamais gelé en 400 trames | `test_no_freeze_during_continuous_motion` ; simulation |
 | FR-150 | Arrêt → gel en ≤ 0,6 s après 200 °/s (mesuré 0,40–0,52 s pour 30–400 °/s) ; tooltip mis à jour | `test_freeze_within_half_second_after_stop` |
+
+---
+
+## 39. Ajouts 0.28.0 — gel au repos propre (plus de freeze en mouvement lent)
+
+| ID | Exigence | Vérification |
+|---|---|---|
+| FR-151 | Veille douce supprimée : option active **en mouvement** → sortie = pose d'entrée exacte (aucun retard ni douceur ajoutée) ; 1,5 °/s et 2 °/s jamais gelés | `test_slow_pan_never_freezes_and_has_no_extra_latency`, `test_slower_pan_still_never_freezes` |
+| FR-152 | Gel : pose dans **0,35° tête** pendant **0,30 s** (⇒ < ~1,2 °/s) → sortie exactement constante ; gel ≤ 0,5 s au repos bruité, ≤ 0,65 s après arrêt depuis 200 °/s | `test_rest_noise_freezes`, `test_freeze_after_stop_then_break_smooth` |
+| FR-153 | Dégel à **0,6°** d'écart du point gelé : reprise par offset τ 0,06 s (pas de saut) ; écart 0,4° reste gelé ; regel après 0,30 s d'immobilité au nouvel endroit | `test_freeze_after_stop_then_break_smooth` |
+| FR-154 | Libellé « Gel au repos (viser/cliquer) » (défaut OFF), tooltip renouvelé, journal `gel au repos : activé/désactivé` ; panoramique 2 °/s via pipeline → 0 trame gelée | revue `AdvancedDialog` ; simulation pipeline |

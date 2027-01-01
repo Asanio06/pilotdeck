@@ -28,7 +28,7 @@ class Pipeline:
     def __init__(self, settings):
         self.settings = settings
         self.smoother = PoseSmoother(float(settings.smoothing))
-        # lissage renforcé au repos (doux, opt-in) : amortit le résidu sans gel ni latence
+        # gel au repos (opt-in) : en mouvement pose exacte, immobile ~0,3 s → sortie gelée
         self.hold = StillHold(HoldParams(
             enabled=bool(getattr(settings, "still_hold", False))))
         self.fsm = TrackingFSM()
@@ -159,7 +159,7 @@ class Pipeline:
                 return out_zero
 
             rel = filtered.shifted(self.neutral)
-            # lissage renforcé au repos (doux, opt-in) : amortit le résidu, ne gèle jamais
+            # gel au repos (opt-in) : en mouvement rel = pose exacte ; immobile → gel
             if self.hold.p.enabled:
                 rel = self.hold.apply(rel, dt)
             params = MapParams.from_settings(self.settings)
