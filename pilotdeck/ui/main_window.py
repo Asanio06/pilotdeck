@@ -1042,7 +1042,7 @@ class AdvancedDialog(QDialog):
         self.tgl_hold.setToolTip(
             "Option (désactivée par défaut, comportement d'origine). En mouvement : rien ne "
             "change (aucune latence, aucune douceur ajoutée). Immobile ~0,3 s : la vue se "
-            "**gèle exactement** pour viser/cliquer un bouton sans tremblement. Bouger à "
+            "gèle exactement pour viser/cliquer un bouton sans tremblement. Bouger à "
             "nouveau (> 0,6°) : ça repart, sans saut. Un panoramique lent (> 1,2 °/s) ne gèle "
             "jamais.")
         self.tgl_hold.toggled.connect(win._on_still_hold)

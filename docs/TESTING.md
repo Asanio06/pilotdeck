@@ -282,3 +282,9 @@
   2 °/s → 0 trame gelée.
 - Manuel Windows : option « Gel au repos (viser/cliquer) » → bouger lentement (2–3 °/s) : aucun
   freeze ; s'arrêter sur la tablette ~0,4 s → vue figée, clic ; rebouger → reprise sans saut.
+
+## 0.28.1
+- Aucun nouveau test (128) ; revue d'artefacts : exe et portable de la release 0.28.0 téléchargés
+  et vérifiés (`sha256sum -c` OK), `__version__` dans le zip = 0.28.0, selftest 19/19, CI/Release
+  success ; `ruff` propre ; banc = chiffres 0.17 (σ 0,044/0,036/0,030/0,024°) ; rendu hors écran OK.
+- Tooltip « Gel au repos (viser/cliquer) » : `**` retirés (affichage clair en infobulle Qt).

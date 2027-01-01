@@ -3,6 +3,16 @@
 Le format suit [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) et
 [SemVer](https://semver.org/lang/fr/).
 
+## [0.28.1] — 2027-01-01
+
+### Corrigé / complété
+- Release v0.28.0 complétée : portable + SHA256SUMS-0.28.0.txt ajoutés après réparation du jeton
+  GitHub ; exe et portable téléchargés depuis la release et **sha256sum -c OK** ; zip portable
+  contrôlé (`__version__ = "0.28.0"` à l'intérieur) ; selftest 19/19 ; CI/Release success.
+- Revue 0.28.0 : 128 tests, ruff propre, auto-test 15/15, banc = chiffres 0.17, rendu hors
+  écran OK ; `hold.reset()` aux 4 transitions ; `hold.locked` = gel seul.
+- Tooltip « Gel au repos (viser/cliquer) » : `**` markdown retirés (s'affichaient en clair).
+
 ## [0.28.0] — 2026-12-31
 
 ### Corrigé — gel au repos : plus de freeze en mouvement lent
@@ -468,3 +478,4 @@ Première version utilisable.
 [0.26.0]: https://github.com/Asanio06/pilotdeck/releases/tag/v0.26.0
 [0.27.0]: https://github.com/Asanio06/pilotdeck/releases/tag/v0.27.0
 [0.28.0]: https://github.com/Asanio06/pilotdeck/releases/tag/v0.28.0
+[0.28.1]: https://github.com/Asanio06/pilotdeck/releases/tag/v0.28.1

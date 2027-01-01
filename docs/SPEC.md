@@ -1,4 +1,4 @@
-# Spécification — PilotDeck 0.28.0
+# Spécification — PilotDeck 0.28.1
 
 > Head tracking webcam pour Microsoft Flight Simulator 2020 / 2024.
 > Ce document fixe le périmètre de la version 0.2.0 (« première version utilisable »),
@@ -505,3 +505,12 @@ sans effet (15,4 ms) → ROI crop abandonné, piste GPU retenue.
 | FR-152 | Gel : pose dans **0,35° tête** pendant **0,30 s** (⇒ < ~1,2 °/s) → sortie exactement constante ; gel ≤ 0,5 s au repos bruité, ≤ 0,65 s après arrêt depuis 200 °/s | `test_rest_noise_freezes`, `test_freeze_after_stop_then_break_smooth` |
 | FR-153 | Dégel à **0,6°** d'écart du point gelé : reprise par offset τ 0,06 s (pas de saut) ; écart 0,4° reste gelé ; regel après 0,30 s d'immobilité au nouvel endroit | `test_freeze_after_stop_then_break_smooth` |
 | FR-154 | Libellé « Gel au repos (viser/cliquer) » (défaut OFF), tooltip renouvelé, journal `gel au repos : activé/désactivé` ; panoramique 2 °/s via pipeline → 0 trame gelée | revue `AdvancedDialog` ; simulation pipeline |
+
+---
+
+## 40. Ajouts 0.28.1 — revue d'artefacts + tooltip
+
+| ID | Exigence | Vérification |
+|---|---|---|
+| FR-155 | Release v0.28.0 complète : exe et portable téléchargés depuis la release → `sha256sum -c` OK ; zip portable contient `__version__ = "0.28.0"` ; selftest 19/19 ; CI/Release success | vérification locale (gh release download) |
+| FR-156 | Tooltip de l'option sans markdown `**` (infobulle Qt) ; `hold.reset()` aux 4 transitions ; `hold.locked` = gel seul | revue `main_window.py` / `pipeline.py` |

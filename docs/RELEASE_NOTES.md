@@ -1,35 +1,25 @@
-# PilotDeck v0.28.0 — gel au repos propre : plus de freeze en mouvement lent
+# PilotDeck v0.28.1 — release complétée (portable) + revue d'artefacts + tooltip propre
 
-## Le retour terrain
-« Le lissage est nul pour l'instant. Quand je bouge la tête doucement ça freeze régulièrement. »
+## Release 0.28.0 réparée et vérifiée
+Après réparation du jeton GitHub, le portable a été ajouté à la release v0.28.0 et tout a été
+re-vérifié depuis les fichiers **téléchargés de la release** :
+- exe : `sha256sum -c SHA256SUMS.txt` → **OK** (`PilotDeck-v0.28.0-windows-x64.zip`, 183 115 175 o) ;
+- portable : `sha256sum -c SHA256SUMS-0.28.0.txt` → **OK** (224 982 480 o) ; 6 442 entrées ;
+  `pilotdeck/__init__.py` dans le zip = `__version__ = "0.28.0"` ;
+- `selftest.json` : **19/19** ; CI et Release 0.28.0 : **success**.
 
-Cause (0.27.0) : la veille douce s'activait dès < 8 °/s (avec τ 0,30 s : retard sur tout
-panoramique lent) et le gel se déclenchait jusqu'à **~2 °/s** (boule 0,6° / 0,30 s) → micro-freezes
-répétés pendant un mouvement lent.
+## Revue (« review encore ») — faite sur 0.28.0
+- `pytest` : **128 tests** verts ; `ruff` F821/F811/E9 : propre ; auto-test source 15/15.
+- Banc pipeline : identique au défaut 0.17 — σ repos 0,044 / 0,036 / 0,030 / 0,024° ;
+  échelon 17/117 ms ; sinus +50 ms ; 0 rejet ; glitch tenu.
+- Rendu UI hors écran (`scripts/render_ui.py`) : OK.
+- `hold.reset()` bien appelé aux 4 transitions (reset, changement de réglages, perte de visage,
+  pause) ; `hold.locked` = gel uniquement (le writer ne coupe l'extrapolation que gelé).
+- Docs cohérentes : SPEC jusqu'à FR-154, TESTING 128, CHANGELOG 0.28.0, liens de tags.
 
-## Correctif — un seul mécanisme, minimal et prévisible
-- **En mouvement : RIEN.** La sortie égale la pose d'entrée (One-Euro seul, comportement 0.17
-  exact) — la veille douce et son retard τ 0,30 s ont disparu : un panoramique lent est suivi
-  **exactement**, sans douceur ajoutée.
-- **Au repos** : si la pose reste dans **0,35° (tête)** d'une référence pendant **0,30 s**
-  (⇒ vitesse moyenne < ~1,2 °/s), la sortie est **gelée exactement** — plus aucun mouvement :
-  on vise et on clique.
-- **Dégel** dès que la pose s'écarte de **0,6°** du point gelé → reprise active, l'écart rendu
-  par un offset doux (τ 0,06 s), aucun saut ; s'il reste immobile au nouvel endroit, regel
-  après ~0,30 s.
-- **Panoramique lent (> ~1,2 °/s)** : la dérive dépasse 0,35° avant 0,30 s → **jamais de gel**.
-  Vérifié en simulation : panoramique 2 °/s via pipeline complet → **0 trame gelée** ;
-  à 1,5 °/s (unitaire) → jamais gelé, sortie = pose exacte.
-- Mesures pipeline (repos) : gel atteint en **0,32 s** pour σ_in 0,15 / 0,3 / 0,5° ; sortie
-  strictement constante ensuite (σ queue 0,000°).
-
-## Libellé
-- Option renommée **« Gel au repos (viser/cliquer) »** (toujours OFF par défaut) : c'est un gel
-  de précision au repos, pas un lissage de mouvement. Journal : `gel au repos : activé/désactivé`.
+## Correctif cosmétique
+- Tooltip de l'option : les `**` (markdown) s'affichaient littéralement dans une infobulle Qt
+  → retirés. Libellé inchangé : « Gel au repos (viser/cliquer) ».
 
 ## Tests
-- `tests/test_hold.py` réécrit pour ce modèle : 8 tests (gras: mouvement exact à 1,5-2 °/s et
-  300 °/s jamais gelé ni retardé ; repos bruité → gel ≤ 0,5 s puis sortie constante ; arrêt
-  200 °/s → gel ≤ 0,65 s ; petit écart 0,4° reste gelé ; rupture à 1,0° → reprise douce sans
-  saut ; regel après 0,30 s ; translations intactes) → **128 tests**.
-- Auto-test 15/15 source, 19/19 gelé.
+- 128 tests ; auto-test 15/15 source, 19/19 gelé.
